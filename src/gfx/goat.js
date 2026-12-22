@@ -119,8 +119,8 @@ export function createGoat({ furLayers = 14 } = {}) {
 
   const face = new Builder();
   for (const s of [-1, 1]) {
-    face.add("gloss", new THREE.SphereGeometry(0.054, 16, 12), "#e8b94a", s * 0.138, 0.1, -0.13);
-    face.add("gloss", new THREE.SphereGeometry(0.036, 12, 10).scale(0.5, 0.5, 1.1), "#120d0a", s * 0.176, 0.1, -0.145);
+    face.add("gloss", new THREE.SphereGeometry(0.06, 20, 14), "#fbf6ea", s * 0.125, 0.1, -0.13);
+    face.add("gloss", new THREE.SphereGeometry(0.024, 14, 10), "#120d0a", s * 0.152, 0.1, -0.172);
     face.add("matte", new THREE.SphereGeometry(0.018, 8, 6), "#4a2c25", s * 0.034, -0.08, -0.44);
     face.add("gloss", horn(s), null);
   }
