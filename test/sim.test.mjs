@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Sim } from "../src/sim.js";
-import { STATIONS, LAP_LENGTH, OBSTACLES, JUMP_DURATION } from "../src/config.js";
+import { STATIONS, LAP_LENGTH, OBSTACLES, JUMP_DURATION, TOSS_WINDUP } from "../src/config.js";
 
 function seeded(seed) {
   return () => {
@@ -14,6 +14,7 @@ function seeded(seed) {
 
 function quiet(sim) {
   for (const key of Object.keys(sim.timers)) sim.timers[key] = Infinity;
+  sim.entities = [];
   return sim;
 }
 
@@ -36,13 +37,13 @@ export function autopilot(sim) {
   }
 }
 
-test("Durlesbach wird erreicht, erst danach beginnt Runde 2", () => {
+test("Meckebeure wird erreicht, erst danach beginnt Runde 2", () => {
   const log = [];
   const sim = quiet(new Sim((type, data) => {
     if (type === "station") log.push(data.station.name);
     if (type === "lap") log.push(`Runde ${data.lap}`);
   }, seeded(1)));
-  while (sim.distance < LAP_LENGTH + 300) sim.update(1 / 60);
+  while (sim.distance < LAP_LENGTH + 1000) sim.update(1 / 60);
   assert.deepEqual(log, [...STATIONS.slice(1).map((s) => s.name), "Runde 2", "Ulm"]);
 });
 
@@ -102,13 +103,55 @@ test("Brezelbogen lässt sich mit einem Sprung ganz einsammeln", () => {
   }
 });
 
-test("Brezeln lassen sich auch geduckt einsammeln", () => {
+test("Brezeln und Heu lassen sich auch geduckt einsammeln", () => {
   const sim = quiet(new Sim(undefined, seeded(5)));
+  sim.lives = 2;
   sim.spawn({ type: "collect", kind: "brezel", lane: 0, d: 3 });
+  sim.spawn({ type: "collect", kind: "hay", lane: 0, d: 4 });
   sim.duck();
   for (let i = 0; i < 20; i++) sim.update(1 / 60);
   assert.ok(sim.goat.duck > 0);
   assert.equal(sim.brezels, 1);
+  assert.equal(sim.lives, 3);
+});
+
+test("Prellböcke stehen nur auf den äußeren Spuren", () => {
+  const seen = new Set();
+  const sim = new Sim(undefined, seeded(6));
+  for (let i = 0; i < 60 * 240; i++) {
+    sim.lives = 3;
+    sim.update(1 / 60);
+    for (const e of sim.entities) if (e.kind === "buffer_stop") seen.add(e.lane);
+  }
+  assert.deepEqual([...seen].sort(), [-1, 1]);
+});
+
+test("Das Bäurle holt aus, wirft das Fass und die Ankunft verschiebt sich nicht", () => {
+  const log = [];
+  let now = 0;
+  const sim = quiet(new Sim((type) => log.push([type, now]), seeded(7)));
+  const cask = sim.spawn({ type: "obstacle", kind: "cask", lane: 0, d: 60, toss: "aboard" });
+  const arrival = 60 / sim.speed;
+  let windup = 0;
+  for (; cask.d > 0; now += 1 / 60) {
+    sim.goat.invuln = 1;
+    sim.update(1 / 60);
+    if (!windup && sim.toss.active) windup = now;
+  }
+  const [thrown] = log.find(([type]) => type === "toss").slice(1);
+  assert.ok(Math.abs(thrown - windup - TOSS_WINDUP) < 0.05);
+  assert.equal(log.filter(([type]) => type === "thud").length, 3);
+  assert.ok(Math.abs(now - arrival) < 0.1);
+});
+
+test("Ist die Oma dran, fällt statt des Fasses ein Koffer", () => {
+  const sim = quiet(new Sim(undefined, seeded(8)));
+  sim.grandma = { active: true, t: 0, thrown: false, thrownAt: 0 };
+  const cask = sim.spawn({ type: "obstacle", kind: "cask", lane: 0, d: 32, toss: "aboard" });
+  sim.goat.lane = 1;
+  for (let i = 0; i < 40; i++) sim.update(1 / 60);
+  assert.equal(cask.kind, "suitcase");
+  assert.equal(sim.toss.active, false);
 });
 
 test("Die Strecke ist fair: ein vorausschauender Spieler kommt weit", () => {

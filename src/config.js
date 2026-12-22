@@ -1,29 +1,45 @@
 /** Spielkonstanten. Alle Strecken in Metern, alle Zeiten in Sekunden. */
 
+/**
+ * Reihenfolge wie auf der echten Strecke. Im Volkslied kommt Meckebeure des Reimes wegen vor Durlesbach.
+ * Die Verse erzählen das Lied der Reihe nach und hängen deshalb am Platz in der Runde, nicht am Ort.
+ */
 export const STATIONS = [
   { name: "Schtuegert", at: 0, verse: "„Auf de schwäbsche Eisebahne geit es viele Statione!“" },
-  { name: "Ulm", at: 264, verse: "„Oi Billetle, send so guet!“ – ’s Bäurle bindet d’ Geiß na." },
-  { name: "Biberach", at: 539, verse: "„Böckle, tue nor woidle springe, ’s Fuader will i der scho bringe!“" },
-  { name: "Meckebeure", at: 814, verse: "„Setzt si zu seim Weible na ond brennt ’s stinket Pfeifle a!“" },
-  { name: "Durlesbach", at: 1100, verse: "„Findt er nor no Kopf ond Soil an dem hendre Wagetoil!“" }
+  { name: "Ulm", at: 960, verse: "„Oi Billetle, send so guet!“ – ’s Bäurle bindet d’ Geiß na." },
+  { name: "Biberach", at: 1920, verse: "„Böckle, tue nor woidle springe, ’s Fuader will i der scho bringe!“" },
+  { name: "Durlesbach", at: 2880, verse: "„Setzt si zu seim Weible na ond brennt ’s stinket Pfeifle a!“" },
+  { name: "Meckebeure", at: 3840, verse: "„Findt er nor no Kopf ond Soil an dem hendre Wagetoil!“" }
 ];
 
-/** Von Schtuegert bis Durlesbach. */
-export const ROUTE_LENGTH = 1100;
-/** Ganze Runde: hinter Durlesbach führt noch ein Tunnel zurück nach Schtuegert. */
-export const LAP_LENGTH = 1254;
+/** So weit hinter der Meldung liegt die Mitte des Bahnsteigs. */
+export const STOP_AHEAD = 14;
+
+/** Ganze Runde: Hinter Meckebeure führt die große Kurve am Bodensee zurück nach Schtuegert. Vielfaches von 120, damit sich das Gelände jede Runde wiederholt. */
+export const LAP_LENGTH = 4800;
 
 export const TUNNELS = [
-  { from: 122, to: 182 },
-  { from: 655, to: 715 },
-  { from: 1160, to: 1220 }
+  { from: 270, to: 330 },
+  { from: 1500, to: 1560 }
 ];
+/** Die Bahnhofshalle in Ulm. */
+export const HALL = { from: 962, to: 994 };
+
+/** Die große Kurve vom Bodensee zurück nach Schtuegert: gut 100 Grad nach rechts. */
+export const TURN = { from: 4060, to: 4550, angle: 1.75 };
 
 export const LANE_WIDTH = 2.3;
 export const SPAWN_DISTANCE = 92;
 
-export const SPEED_START = 12.2;
+export const SPEED_START = 15;
 export const SPEED_MAX = 30;
+/** Nach dieser Strecke ist die Grundschwierigkeit erreicht, unabhängig von der Länge der Runde. */
+export const RAMP_DISTANCE = 2200;
+
+/** Das Bäurle holt so lange aus, wirft das Fass und schaut ihm noch kurz nach. */
+export const TOSS_WINDUP = 0.8;
+export const TOSS_FOLLOW = 0.6;
+export const TOSS_FLIGHT = 0.55;
 
 export const JUMP_DURATION = 0.62;
 export const JUMP_HEIGHT = 2.15;
@@ -40,6 +56,7 @@ export const OBSTACLES = {
 
 export const HIGHSCORE_KEY = "eisebahne_3d_highscore_v1";
 export const QUALITY_KEY = "eisebahne_3d_quality_v1";
+export const CALM_KEY = "eisebahne_3d_calm_v1";
 
 export const QUOTES = {
   hit: ["Määh!", "Autsch!", "Uff!", "Heilandzack!", "Hoppala!"],
@@ -47,6 +64,7 @@ export const QUOTES = {
   rollingPin: ["Duck di!", "Aua! Nudelholz!", "Heida Bimbam!"],
   raven: ["Krah! Duck di!", "Frecher Rab!", "Au! Mei Kopf!"],
   bicyclist: ["Klingeling!", "Aufbasse!", "E-Bike Opa!"],
+  toss: ["Obacht!", "Hoppla!", "Vorsicht, Fass!", "Weg do!"],
   hayHeal: ["+1 Kraft!", "Frisch Fuader!"]
 };
 
@@ -58,4 +76,10 @@ export function lapPosition(s) {
 export function isTunnel(s, margin = 0) {
   const p = lapPosition(s);
   return TUNNELS.some((t) => p > t.from - margin && p < t.to + margin);
+}
+
+/** Tunnel oder Bahnhofshalle: Hier stößt kein Rabe vom Himmel herab. */
+export function isCovered(s, margin = 0) {
+  const p = lapPosition(s);
+  return isTunnel(s, margin) || (p > HALL.from - margin && p < HALL.to + margin);
 }

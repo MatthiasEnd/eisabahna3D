@@ -2,63 +2,90 @@
 import * as THREE from "three";
 import { Builder, TEX, paint } from "./builder.js";
 import { fbm, hash2, smoothstep } from "./noise.js";
+import { PERIOD, landHeight, groundKind, moundHeight, regionAt, TRACKS, trackAt, lakeAt } from "./land.js";
 import { TUNNELS, lapPosition, LAP_LENGTH } from "../config.js";
 
-const PERIOD = 120, CHUNKS = 4;
+const CHUNKS = 4, ROWS = 60;
 const TAU = Math.PI * 2;
 
-/** Wiederholt sich alle PERIOD Meter nahtlos. */
-function meadow(x, s) {
-  const a = (s / PERIOD) * TAU, r = Math.abs(x);
-  const near = smoothstep(5, 24, r), far = smoothstep(34, 150, r);
-  return near * (Math.sin(a * 2 + x * 0.11) * 0.5 + Math.sin(a * 3 - x * 0.07 + 1) * 0.4) - near * 0.35 +
-    far * (17 + 8 * Math.sin(a + x * 0.025) + 5 * Math.sin(a * 2 + x * 0.05 + 2));
-}
+const XS = Array.from({ length: 41 }, (_, i) => 2.8 + Math.pow(i / 40, 1.9) * 236);
+const FIELDS = ["#b3be7c", "#a3b574", "#c9c07e", "#e2cd88", "#b9c485", "#b09f74", "#d8ca88", "#9cb070"].map((c) => new THREE.Color(c));
+const GROUND = { clay: ["#c9ad82", "#b3936a"], gravel: ["#c3b9a4", "#b0a48e"], paved: ["#c4bba8", "#b9ae98"] };
+for (const k of Object.keys(GROUND)) GROUND[k] = GROUND[k].map((c) => new THREE.Color(c));
+const HEATH = new THREE.Color("#c3b783"), WOOD = new THREE.Color("#8d9c63"), LEDGE = new THREE.Color("#e6dcc2"), SHORE = new THREE.Color("#d9cba0");
 
-export function moundHeight(x) {
-  return 11.4 * (1 - smoothstep(12, 60, Math.abs(x)));
-}
-
-export function groundHeight(x, s) {
-  const h = meadow(x, s), p = lapPosition(s);
-  return TUNNELS.some((t) => p > t.from && p < t.to) ? Math.max(h, moundHeight(x) + 0.05) : h;
-}
-
+/** Ein Stück Wiese von PERIOD Metern links und rechts; Höhen und Farben setzt shapeMeadow. */
 function meadowGeometry() {
-  const xs = [];
-  for (let i = 0; i <= 34; i++) xs.push(2.8 + Math.pow(i / 34, 2.1) * 236);
-  const rows = 60, pos = [], col = [], uv = [], index = [];
-  const FIELDS = ["#b3be7c", "#a3b574", "#c9c07e", "#e2cd88", "#b9c485", "#b09f74", "#d8ca88", "#9cb070"].map((c) => new THREE.Color(c));
-  const c = new THREE.Color(), base = new THREE.Color();
+  const w = XS.length, count = 2 * (ROWS + 1) * w, uv = [], index = [];
   for (const side of [-1, 1]) {
-    const start = pos.length / 3;
-    for (let j = 0; j <= rows; j++) {
-      const s = (j / rows) * PERIOD;
-      xs.forEach((r) => {
-        const x = side * r;
-        pos.push(x, meadow(x, s) - 0.03, -s);
-        uv.push(x / 7.5, s / 7.5);
-        const n = fbm(((x + 240) / PERIOD) % 1, s / PERIOD, 6, 3);
-        base.set("#aebb80").lerp(c.set("#c6c389"), smoothstep(0.35, 0.7, n)).lerp(c.set("#97ab6c"), smoothstep(0.55, 0.3, n) * 0.7);
-        // Weiter draußen ein Flickenteppich aus Äckern
-        const fx = Math.floor((r + Math.sin((s / PERIOD) * TAU) * 6) / 26), fs = Math.floor(s / 30) % 4;
-        base.lerp(FIELDS[Math.floor(hash2(fx * side + 40, fs + 3) * 8)], smoothstep(28, 40, r) * 0.85);
-        base.toArray(col, col.length);
-      });
-    }
-    const w = xs.length;
-    for (let j = 0; j < rows; j++) for (let i = 0; i < w - 1; i++) {
+    const start = side < 0 ? 0 : count / 2;
+    for (let j = 0; j <= ROWS; j++) for (const r of XS) uv.push((side * r) / 7.5, ((j / ROWS) * PERIOD) / 7.5);
+    for (let j = 0; j < ROWS; j++) for (let i = 0; i < w - 1; i++) {
       const a = start + j * w + i, b = a + 1, d = a + w, e = d + 1;
       side > 0 ? index.push(a, b, d, b, e, d) : index.push(a, d, b, b, d, e);
     }
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  for (const key of ["position", "normal", "color"]) g.setAttribute(key, new THREE.BufferAttribute(new Float32Array(count * 3), 3));
   g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(index);
-  g.computeVertexNormals();
   return g;
+}
+
+let weeds = null;
+/** Wiesenfarben ohne Rücksicht auf den Ort; sie wiederholen sich mit dem Gelände und werden nur einmal gerechnet. */
+function weedColors() {
+  if (weeds) return weeds;
+  weeds = [];
+  const c = new THREE.Color();
+  for (const side of [-1, 1]) for (let j = 0; j <= ROWS; j++) for (const r of XS) {
+    const n = fbm(((side * r + 240) / PERIOD) % 1, j / ROWS, 6, 3);
+    weeds.push([new THREE.Color("#aebb80").lerp(c.set("#c6c389"), smoothstep(0.35, 0.7, n)).lerp(c.set("#97ab6c"), smoothstep(0.55, 0.3, n) * 0.7), n]);
+  }
+  return weeds;
+}
+
+/** Wiesenstück an die Stelle s0 der Strecke anpassen. */
+function shapeMeadow(g, s0) {
+  const pos = g.attributes.position, nor = g.attributes.normal, col = g.attributes.color, base = weedColors(), w = XS.length;
+  const step = PERIOD / ROWS, height = [];
+  for (const side of [-1, 1]) for (let j = -1; j <= ROWS + 1; j++) for (const r of XS) height.push(landHeight(side * r, s0 + j * step));
+  const c = new THREE.Color(), n = new THREE.Vector3();
+  let k = 0;
+  for (let q = 0; q < 2; q++) {
+    const side = q ? 1 : -1, start = q * (ROWS + 3) * w;
+    for (let j = 0; j <= ROWS; j++) {
+      const s = s0 + j * step, region = regionAt(lapPosition(s)), a = (s / PERIOD) * TAU;
+      for (let i = 0; i < w; i++, k++) {
+        const r = XS[i], x = side * r, at = start + (j + 1) * w + i, h = height[at];
+        pos.setXYZ(k, x, h - 0.03, -j * step);
+        const i0 = Math.max(0, i - 1), i1 = Math.min(w - 1, i + 1);
+        const slope = (side * (height[at - i + i1] - height[at - i + i0])) / (XS[i1] - XS[i0]);
+        n.set(-slope, 1, (height[at + w] - height[at - w]) / (2 * step)).normalize();
+        nor.setXYZ(k, n.x, n.y, n.z);
+        const [meadow, noise] = base[k];
+        c.copy(meadow);
+        if (region.heath) c.lerp(HEATH, region.heath * (0.35 + 0.5 * noise));
+        else {
+          // Weiter draußen ein Flickenteppich aus Äckern
+          const fx = Math.floor((r + Math.sin(a) * 6) / 26), fs = Math.floor(lapPosition(s) / 30);
+          c.lerp(FIELDS[Math.floor(hash2(fx * side + 40, fs + 3) * 8)], smoothstep(28, 40, r) * 0.85);
+        }
+        if (region.forest) c.lerp(WOOD, 0.4 * smoothstep(20, 60, r));
+        // Steile Hänge zeigen den hellen Kalk der Alb, am See das Kiesufer
+        c.lerp(LEDGE, smoothstep(0.5, 1.1, Math.abs(slope)) * 0.85);
+        const wet = lakeAt(x, lapPosition(s));
+        if (wet > 0) c.lerp(SHORE, smoothstep(0, 0.12, wet) * 0.8);
+        const kind = groundKind(x, s);
+        if (kind) {
+          const [light, dark] = GROUND[kind.kind];
+          c.lerp(noise > 0.5 ? light : dark, kind.f * (0.75 + 0.2 * noise));
+        }
+        col.setXYZ(k, c.r, c.g, c.b);
+      }
+    }
+  }
+  pos.needsUpdate = nor.needsUpdate = col.needsUpdate = true;
 }
 
 /** Schienen, Schwellen und Kleineisen für ein Stück von PERIOD Metern. */
@@ -82,6 +109,55 @@ function trackGroup() {
   return b.build({ cast: false });
 }
 
+/** Nebengleis samt Weichen: Schwellen und Schienen folgen trackAt. Ursprung ist die Stelle t.from. */
+function sidingGroup(t) {
+  const b = new Builder(), length = t.to - t.from, at = (d) => trackAt(t, t.from + d), wide = Math.abs(t.x - t.base) < 3;
+  for (let i = 0; i < length / 1.2 - 1; i++) {
+    const d = (i + 0.5) * 1.2, x = at(d), away = Math.abs(x - t.base);
+    if (away < 0.5) continue; // hier liegen noch die Schwellen des Stammgleises
+    const w = wide ? 1.95 : 2.6, color = new THREE.Color("#7c5a3c").multiplyScalar(0.82 + hash2(i, 9) * 0.32);
+    b.box("wood", w, 0.17, 0.42, color, x, 0.085, -d);
+  }
+  const strip = (mat, w, h, color, y, off) => {
+    const n = Math.ceil(length / 2), pos = [], index = [];
+    for (let i = 0; i <= n; i++) {
+      const d = (i / n) * length, x = at(d) + off;
+      for (const [px, py] of [[-w / 2, -h / 2], [-w / 2, h / 2], [w / 2, h / 2], [w / 2, -h / 2]]) pos.push(x + px, y + py, -d);
+      if (i < n) for (let k = 0; k < 3; k++) {
+        const a = i * 4 + k, e = a + 4;
+        index.push(a, e, a + 1, a + 1, e, e + 1);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(index);
+    const flat = g.toNonIndexed();
+    flat.computeVertexNormals();
+    b.add(mat, flat, color);
+  };
+  for (const s of [-0.76, 0.76]) {
+    strip("iron", 0.05, 0.13, "#8a7668", 0.26, s);
+    strip("metal", 0.085, 0.05, "#d8d6d0", 0.34, s);
+  }
+  const group = b.build({ cast: false });
+  if (wide) return group;
+  // Eigenes Schotterbett
+  const n = Math.ceil(length / 2), bed = new THREE.PlaneGeometry(1, 1, 6, n), p = bed.attributes.position, uv = bed.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const across = p.getX(i) * 3.7, d = (p.getY(i) + 0.5) * length;
+    p.setXYZ(i, at(d) + across, 0.035 - smoothstep(1.4, 1.85, Math.abs(across)) * 0.06, -d);
+    uv.setXY(i, 0.3 + (across / 9.4), (d / PERIOD) * 12);
+  }
+  bed.computeVertexNormals();
+  const mesh = new THREE.Mesh(bed, gravelMaterial());
+  mesh.receiveShadow = true;
+  group.add(mesh);
+  return group;
+}
+
+let gravel;
+const gravelMaterial = () => (gravel ||= new THREE.MeshStandardMaterial({ ...TEX.gravel, roughness: 1, alphaTest: 0.5, color: "#f3e9d3" }));
+
 function gravelMesh() {
   const g = new THREE.PlaneGeometry(9.4, PERIOD, 24, 60).rotateX(-Math.PI / 2).translate(0, 0, -PERIOD / 2);
   const p = g.attributes.position, uv = g.attributes.uv;
@@ -90,7 +166,7 @@ function gravelMesh() {
     p.setY(i, 0.05 - smoothstep(3.6, 4.7, r) * 0.06);
     uv.setY(i, (-p.getZ(i) / PERIOD) * 12);
   }
-  const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ ...TEX.gravel, roughness: 1, alphaTest: 0.5, color: "#f3e9d3" }));
+  const mesh = new THREE.Mesh(g, gravelMaterial());
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -198,20 +274,31 @@ function grassMaterial() {
   return (grass ||= new THREE.MeshStandardMaterial({ ...TEX.grass, vertexColors: true, roughness: 1, color: "#ffffff" }));
 }
 
+/** Streckenmeter, an dem etwas mit Anfang `from` und Länge `length` als nächstes zu sehen ist. */
+export function nextLap(from, length, distance) {
+  return from + Math.ceil((distance - 14 - length - from) / LAP_LENGTH) * LAP_LENGTH;
+}
+
 export class Terrain {
   constructor(scroll, scene) {
-    const geometry = meadowGeometry();
     this.chunks = [];
     for (let i = 0; i < CHUNKS; i++) {
       const chunk = new THREE.Group();
-      const land = new THREE.Mesh(geometry, grassMaterial());
+      const land = new THREE.Mesh(meadowGeometry(), grassMaterial());
       land.receiveShadow = true;
       const parts = i === 0 ? [trackGroup(), gravelMesh()] : this.chunks[0].children.slice(1).map((c) => c.clone());
       chunk.add(land, ...parts);
       chunk.traverse((o) => { o.frustumCulled = false; });
+      chunk.userData = { at: null, land: land.geometry };
       scroll.add(chunk);
       this.chunks.push(chunk);
     }
+    this.sidings = TRACKS.map((t) => {
+      const group = sidingGroup(t);
+      group.traverse((o) => { o.frustumCulled = false; });
+      scroll.add(group);
+      return { group, t };
+    });
     this.tunnel = tunnelGroup(TUNNELS[0].to - TUNNELS[0].from);
     this.tunnel.traverse((o) => { o.frustumCulled = false; });
     scroll.add(this.tunnel);
@@ -225,7 +312,19 @@ export class Terrain {
   /** Liefert, wie weit die Kamera im Tunnel steckt (0..1). */
   update(distance, cameraZ) {
     const first = Math.floor((distance - 20) / PERIOD);
-    this.chunks.forEach((c, i) => { c.position.z = -(first + i) * PERIOD; });
+    // Jedes Stück behält seinen Platz, bis es hinter der Kamera liegt. Dann wird es ganz vorne neu geformt.
+    for (let i = first; i < first + CHUNKS; i++) {
+      const c = this.chunks[((i % CHUNKS) + CHUNKS) % CHUNKS];
+      if (c.userData.at === i) continue;
+      c.userData.at = i;
+      c.position.z = -i * PERIOD;
+      shapeMeadow(c.userData.land, i * PERIOD);
+    }
+    for (const { group, t } of this.sidings) {
+      const from = nextLap(t.from, t.to - t.from, distance);
+      group.position.z = -from;
+      group.visible = from - distance < 300;
+    }
 
     // Nächstgelegenen Tunnel anzeigen, der noch nicht ganz hinter der Kamera liegt
     const lap = Math.floor(distance / LAP_LENGTH);

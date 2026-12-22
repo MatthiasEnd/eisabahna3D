@@ -4,7 +4,7 @@ import smokeUrl from "../../assets/paint/smoke.webp";
 import smoke2Url from "../../assets/paint/smoke_2.webp";
 import { uBend } from "./bend.js";
 
-const MAX = 360;
+const MAX = 460;
 const KIND = { smoke: 0, wisp: 1, dust: 2, star: 3, feather: 4, crumb: 5 };
 
 function atlas() {

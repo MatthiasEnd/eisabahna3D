@@ -112,6 +112,14 @@ export function makeTextures() {
     return [clamp(l), clamp(l * 0.95), clamp(l * 0.85), joint * (0.7 + n * 0.5)];
   }, 3);
 
+  // Gewachsener Fels: senkrechte Klüfte, waagrechte Bänke
+  T.rock = surface(256, (u, v) => {
+    const crack = Math.abs(fbm(u, v * 0.25, 8, 3) - 0.5) * 2, layer = Math.abs(fbm(u * 0.25, v, 8, 2) - 0.5) * 2, n = fbm(u, v, 16, 3);
+    const h = smoothstep(0, 0.16, crack) * (0.55 + 0.45 * smoothstep(0, 0.12, layer));
+    const l = (0.44 + h * 0.4) * (0.82 + n * 0.36);
+    return [clamp(l), clamp(l * 0.97), clamp(l * 0.9), h];
+  }, 2.6);
+
   T.roof = surface(256, (u, v) => {
     const row = Math.floor(v * 8), fv = v * 8 - row;
     const x = u * 8 + (row % 2) * 0.5, col = Math.floor(x), fu = (x - col) * 2 - 1;
@@ -221,6 +229,39 @@ export function signTexture(text) {
     size -= 6;
   } while (g.measureText(text).width > 900);
   g.fillText(text, 512, 118);
+  return finish(c, { repeat: false });
+}
+
+/** Bemalte Holztafel mit einer oder mehreren Zeilen Text. */
+export function plankTexture(lines, w, h, { paper = "#ead9b4", ink = "#33261a", stroke = null } = {}) {
+  const c = canvas(1024, Math.round((1024 * h) / w)), g = c.getContext("2d"), W = c.width, H = c.height, r = rng(lines[0].length * 7 + 1);
+  g.fillStyle = paper;
+  g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 90; i++) {
+    g.fillStyle = `rgba(110,78,44,${0.03 + r() * 0.07})`;
+    g.fillRect(r() * W, r() * H, 80 + r() * 380, 1 + r() * 3);
+  }
+  g.strokeStyle = ink;
+  g.lineWidth = W * 0.008;
+  g.strokeRect(W * 0.018, W * 0.018, W * 0.964, H - W * 0.036);
+  g.fillStyle = ink;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  const row = (H * 0.8) / lines.length;
+  let size = row * 0.86;
+  do {
+    g.font = `700 ${size}px Cinzel, Georgia, serif`;
+    size *= 0.95;
+  } while (Math.max(...lines.map((l) => g.measureText(l).width)) > W * 0.9);
+  lines.forEach((l, i) => g.fillText(l, W / 2, H * 0.1 + row * (i + 0.54)));
+  if (stroke) {
+    g.strokeStyle = stroke;
+    g.lineWidth = H * 0.07;
+    g.beginPath();
+    g.moveTo(W * 0.05, H * 0.92);
+    g.lineTo(W * 0.95, H * 0.08);
+    g.stroke();
+  }
   return finish(c, { repeat: false });
 }
 

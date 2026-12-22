@@ -5,6 +5,7 @@ import { Builder, MAT, paint } from "./builder.js";
 import { cellFlowers } from "./patterns.js";
 import { farmerHead, grandmaHead, cyclistHead } from "./faces.js";
 import { ravenHead } from "./raven.js";
+import { clamp, lerp, smoothstep } from "./noise.js";
 
 const SKIN = "#e2ab86";
 
@@ -25,7 +26,7 @@ export function createFarmer() {
     .cap([0, 1.02, 0], [0, 1.16, 0.01], 0.085, 0.08, SKIN);
   root.add(mesh(torso.mesh(0.035)));
   const kit = new Builder();
-  kit.cyl("matte", 0.2, 0.23, 0.75, "#4d5a45", 0, 0.24, 0);
+  kit.cyl("matte", 0.2, 0.23, 0.62, "#4d5a45", 0, 0.31, 0);
   for (const s of [-1, 1]) {
     kit.tube("matte", [[s * 0.13, 0.5, 0.17], [s * 0.15, 0.8, 0.2], [s * 0.15, 1.06, 0.08], [s * 0.14, 1.04, -0.12]], 0.027, "#5b6370");
     kit.box("metal", 0.06, 0.035, 0.02, "#c9b26a", s * 0.15, 0.82, 0.222);
@@ -46,14 +47,36 @@ export function createFarmer() {
     root.add(pivot);
     return pivot;
   });
+  const load = new THREE.Group();
+  load.visible = false;
+  root.add(load);
   return {
     root, pipe,
     animate(t) {
       const w = Math.sin(t * 5.5);
       head.rotation.set(Math.sin(t * 2.7) * 0.06, w * 0.12, w * 0.09);
       root.position.y = Math.abs(w) * 0.035;
+      load.visible = false;
       arms[0].rotation.set(-1.9, 0, -0.35 + Math.sin(t * 9) * 0.35);
       arms[1].rotation.set(0, 0, 0);
+      root.rotation.x = 0;
+    },
+    /** Mit dem Fass vor der Brust ausholen und werfen. u: 0 kommt heraus .. 1 lässt los, danach schaut es dem Fass nach. */
+    toss(u) {
+      const back = smoothstep(0.35, 0.7, u) * (1 - smoothstep(0.74, 1, u)), out = smoothstep(0.74, 1, u), after = clamp((u - 1) * 2);
+      root.position.y = back * -0.05 + out * (1 - after) * 0.05;
+      root.rotation.x = -0.2 * back + 0.22 * out * (1 - after * 0.6);
+      head.rotation.set(0.2 * out - 0.15 * back, 0, after * 0.16);
+      const lift = lerp(-0.35, -1.35, smoothstep(0.1, 0.6, u)) - 0.25 * back + 0.35 * out - 0.5 * after;
+      arms.forEach((arm, i) => arm.rotation.set(lift, 0, (i ? 1 : -1) * (0.42 + after * 0.35)));
+      load.visible = u < 1;
+      load.position.set(0, lerp(0.42, 0.96, smoothstep(0.1, 0.6, u)) + out * 0.1, lerp(0.42, 0.4, out) - back * 0.06);
+    },
+    /** Was das Bäurle gleich wirft. */
+    carry(model) {
+      model.position.y = -0.52 / 1.32;
+      model.scale.setScalar(1 / 1.32);
+      load.add(model);
     }
   };
 }
@@ -65,7 +88,7 @@ export function createGrandma() {
     .cap([0, 1.0, 0], [0, 1.1, 0.02], 0.09, 0.08, SKIN);
   root.add(mesh(torso.mesh(0.02, cellFlowers)));
   const skirt = new Builder();
-  skirt.cyl("matte", 0.27, 0.42, 0.6, "#4a3441", 0, 0.18, 0);
+  skirt.cyl("matte", 0.27, 0.42, 0.5, "#4a3441", 0, 0.24, 0);
   root.add(skirt.build());
 
   const { group: head } = grandmaHead();

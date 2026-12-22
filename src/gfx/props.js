@@ -2,9 +2,10 @@
 import * as THREE from "three";
 import { Builder, TEX, MAT, paint } from "./builder.js";
 import { Blob } from "./sdf.js";
-import { groundHeight } from "./terrain.js";
+import { groundHeight, blocked, regionAt, edgeAt, edgeLine, TRACKS, trackAt } from "./land.js";
+import { cragGeometry } from "./places/alb.js";
 import { rng, hash2, smoothstep } from "./noise.js";
-import { STATIONS, TUNNELS, lapPosition, LAP_LENGTH } from "../config.js";
+import { TUNNELS, lapPosition } from "../config.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const VIEW = 235, BEHIND = 14;
@@ -155,15 +156,44 @@ class Strip {
 
 const dummy = new THREE.Object3D();
 
-/** Platz für Bahnhöfe, Wahrzeichen und Tunnelportale freihalten. */
-function blocked(x, s, margin = 0) {
-  const p = lapPosition(s), r = Math.abs(x);
-  for (const st of STATIONS) {
-    const d = Math.min(Math.abs(p - st.at - 12), Math.abs(p - st.at - 12 - LAP_LENGTH), Math.abs(p - st.at - 12 + LAP_LENGTH));
-    if (d < 26 + margin && r < 24 + margin) return true;
-    if (d < 34 && x < -24 && x > -80) return true;
+let plants = null;
+/** Alle Gewächse als Schichten [Geometrie, Material]: Eiche, Apfel, Birke, Kiefer, Busch, Blütenbusch, Wacholder. */
+function plantKinds() {
+  if (plants) return plants;
+  plants = treeKinds().map((t) => [[t.crown, foliage(t.leaf)], [t.bark, MAT.bark], ...(t.extra ? [[t.extra, MAT.gloss]] : [])]);
+  const bush = [crown(9, [[0, 0.7, 0, 0.8], [0.7, 0.55, 0.2, 0.6], [-0.65, 0.5, -0.1, 0.6]], 24, 0.85, ["#889d5c", "#b1bb70"]), foliage(TEX.leafRound)];
+  const bloom = crown(12, [[0, 0.75, 0, 0.9], [0.6, 0.6, 0.2, 0.7], [-0.6, 0.55, -0.1, 0.7]], 9, 0.55, ["#f3e4da", "#e3b7b4"]);
+  const juniper = crown(14, [[0, 0.5, 0, 0.5], [0.08, 1.2, 0, 0.5], [0, 1.9, 0.05, 0.42], [0, 2.6, 0, 0.28], [0, 3.1, 0, 0.12]], 22, 0.6, ["#5f7a55", "#87995f"]);
+  plants.push([bush], [bush, [bloom, foliage(TEX.flower), false]], [[juniper, foliage(TEX.leafNeedle)]]);
+  return plants;
+}
+
+/** Einzeln gesetzte Bäume und Büsche: [Art, x, z, Größe, Höhe]. */
+export function plant(group, list) {
+  const kinds = plantKinds(), dummyAt = new THREE.Object3D();
+  for (let kind = 0; kind < kinds.length; kind++) {
+    const own = list.filter((t) => t[0] === kind);
+    if (!own.length) continue;
+    for (const [geometry, material, cast = true] of kinds[kind]) {
+      const m = new THREE.InstancedMesh(geometry, material, own.length);
+      own.forEach(([, x, z, scale, y = -0.05], i) => {
+        dummyAt.position.set(x, y, z);
+        dummyAt.rotation.y = x * 7 + z;
+        dummyAt.scale.setScalar(scale);
+        dummyAt.updateMatrix();
+        m.setMatrixAt(i, dummyAt.matrix);
+      });
+      m.castShadow = cast;
+      m.receiveShadow = true;
+      group.add(m);
+    }
   }
-  return TUNNELS.some((t) => p > t.from - 17 && p < t.to + 17 && (r < 14 || p < t.from + 3 || p > t.to - 3));
+}
+
+/** Stünde ein Mast links am Gleis hier auf einem Nebengleis? */
+function onTrack(x, s) {
+  const p = lapPosition(s);
+  return TRACKS.some((t) => [p, p - lapPosition(-1) - 1].some((q) => q > t.from && q < t.to && Math.abs(trackAt(t, q) - x) < 1.8));
 }
 
 export class Props {
@@ -177,16 +207,34 @@ export class Props {
       return { x, s: at, ry: hash2(i, seed + 3) * 6.3, scale: 0.8 + hash2(i, seed + 4) * 0.5 };
     };
 
-    treeKinds().forEach((t, k) => {
-      const layers = [[t.crown, foliage(t.leaf)], [t.bark, MAT.bark]];
-      if (t.extra) layers.push([t.extra, MAT.gloss]);
-      add(layers, [7, 6, 9, 7][k] / density, scatter(100 + k * 10, k === 1 ? 9 : 10.5, k === 3 ? 95 : 70, 1.5));
+    const kinds = plantKinds(), region = (s) => regionAt(lapPosition(s));
+    // Dichte Reihen, von denen je nach Landschaft nur ein Teil stehen bleibt
+    for (let k = 0; k < 4; k++) {
+      const place = scatter(100 + k * 10, k === 1 ? 9 : 10.5, k === 3 ? 95 : 70, k === 3 ? 1.2 : 1.5);
+      add(kinds[k], [5, 5, 6.5, 5][k] / density, (i, s) => {
+        const land = region(s), p = hash2(i, 107 + k * 10) < land.trees[k] ? place(i, s) : null;
+        return p && land.open && p.x < 0 && p.x > -150 ? null : p;
+      });
+    }
+    // Waldrand weiter draußen
+    add(kinds[3], 4 / density, (i, s) => {
+      if (!region(s).forest) return null;
+      const side = i % 2 ? 1 : -1, x = side * (46 + hash2(i, 171) * 60);
+      return region(s).open === side || blocked(x, s) ? null : { x, s, ry: i, scale: 0.9 + hash2(i, 172) * 0.6 };
     });
+    // Wacholderheide mit Kalkfelsen
+    const heath = (place, share) => (i, s) => (hash2(i, 177) < (region(s).heath || 0) * share ? place(i, s) : null);
+    add(kinds[6], 2.6 / density, heath(scatter(180, 8, 66, 1.3), 0.7));
+    add([[cragGeometry(3), MAT.rock]], 27, heath(scatter(190, 24, 58), 0.45));
+    // Felskante auf dem Albtrauf
+    [-1, 1].forEach((side, k) => add([[cragGeometry(5 + k), MAT.rock]], 10.5, (i, s) => {
+      if (edgeAt(s, k) < 0.9) return null;
+      const x = side * (edgeLine(s, k) + 3.5 + hash2(i, 195) * 2.5);
+      return blocked(x, s, 5) ? null : { x, s, y: groundHeight(x, s) - 2.4, ry: Math.PI / 2 + (hash2(i, 196) - 0.5) * 0.8, scale: 1.05 + hash2(i, 197) * 0.55 };
+    }));
 
-    const bush = crown(9, [[0, 0.7, 0, 0.8], [0.7, 0.55, 0.2, 0.6], [-0.65, 0.5, -0.1, 0.6]], 24, 0.85, ["#889d5c", "#b1bb70"]);
-    add([[bush, foliage(TEX.leafRound)]], 4.2 / density, scatter(200, 6.6, 42, 1.8));
-    const bloom = crown(12, [[0, 0.75, 0, 0.9], [0.6, 0.6, 0.2, 0.7], [-0.6, 0.55, -0.1, 0.7]], 9, 0.55, ["#f3e4da", "#e3b7b4"]);
-    add([[bush, foliage(TEX.leafRound)], [bloom, foliage(TEX.flower), false]], 11 / density, scatter(230, 6.4, 24, 1.4));
+    add(kinds[4], 4.2 / density, scatter(200, 6.6, 42, 1.8));
+    add(kinds[5], 11 / density, scatter(230, 6.4, 24, 1.4));
 
     const sway = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1, defines: { STANDARD: "", SWAY: "0.10", INK: "0.3" } });
     const near = { range: 78, cast: false };
@@ -195,15 +243,15 @@ export class Props {
     for (const side of [-1, 1]) {
       add([[tuft, sway]], 0.42 / density, (i, s) => {
         const x = side * (4.35 + hash2(i, 300 + side) * 0.75);
-        return blocked(x, s, -8) ? null : { x, s, y: -0.04, ry: hash2(i, 5) * 6, scale: 0.55 + hash2(i, 310 + side) * 0.55 };
+        return blocked(x, s) ? null : { x, s, y: -0.04, ry: hash2(i, 5) * 6, scale: 0.55 + hash2(i, 310 + side) * 0.55 };
       }, near);
     }
     add([[tuft, sway]], 0.09 / density, scatter(320, 5, 26, 1.7), near);
     add([[reed, sway]], 0.9 / density, scatter(340, 5.2, 18, 1.8), near);
-    const petals = new Builder(), r = rng(77), kinds = ["#d8492f", "#f1e8d6", "#5f77b3", "#e4b23a"];
+    const petals = new Builder(), r = rng(77), tones = ["#d8492f", "#f1e8d6", "#5f77b3", "#e4b23a"];
     for (let k = 0; k < 14; k++) {
       const x = (r() - 0.5) * 1.6, z = (r() - 0.5) * 1.6, h = 0.35 + r() * 0.3;
-      petals.add("matte", new THREE.SphereGeometry(0.06, 6, 4).scale(1, 0.6, 1), kinds[k % 4], x, h, z);
+      petals.add("matte", new THREE.SphereGeometry(0.06, 6, 4).scale(1, 0.6, 1), tones[k % 4], x, h, z);
       petals.beam("matte", [x, 0, z], [x, h, z], 0.012, "#6d7f40");
     }
     add([[petals.geometry("matte"), sway]], 1.1 / density, scatter(360, 5, 20, 1.5), near);
@@ -212,11 +260,11 @@ export class Props {
     const fence = new Builder(), wood = "#93775a";
     for (const z of [0, 2]) fence.box("wood", 0.16, 1.35, 0.16, wood, 0, 0.6, -z);
     for (const y of [0.5, 1.0]) fence.box("wood", 0.07, 0.15, 4, wood, 0.1, y, -1, (y - 0.75) * 0.06);
-    add([[fence.geometry("wood"), MAT.wood]], 4, (i, s) => (hash2(Math.floor(i / 14), 71) > 0.6 || blocked(13, s) ? null : { x: 13, s, y: groundHeight(13, s + 1) - 0.1 }));
+    add([[fence.geometry("wood"), MAT.wood]], 4, (i, s) => (hash2(Math.floor(i / 14), 71) > 0.6 || region(s).heath || blocked(13, s) || blocked(13, s + 4) ? null : { x: 13, s, y: groundHeight(13, s + 1) - 0.1 }));
     const sheaf = new Builder();
     const lathe = new THREE.LatheGeometry([[0, 1.5], [0.45, 1.45], [0.2, 0.85], [0.6, 0], [0, 0]].reverse().map((p) => new THREE.Vector2(...p)), 14);
     sheaf.add("wood", lathe, (x, y) => (y > 0.75 && y < 0.95 ? "#9a4a34" : "#d9b45e"));
-    add([[sheaf.geometry("wood"), MAT.wood]], 8, (i, s) => (hash2(Math.floor(i / 9), 31) > 0.45 ? null : scatter(420, 17, 48)(i, s)));
+    add([[sheaf.geometry("wood"), MAT.wood]], 8, (i, s) => (hash2(Math.floor(i / 9), 31) > (region(s).hay || 0.1) ? null : scatter(420, 14, 52)(i, s)));
 
     // Telegrafenmasten mit durchhängenden Drähten (ein Feld je Mast, exakt im Takt)
     const G = 30, pole = new Builder();
@@ -230,7 +278,7 @@ export class Props {
         wires.push(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 14, 0.014, 4), "#2c2620"));
       }
     }
-    const gone = (s) => TUNNELS.some((t) => { const p = lapPosition(s); return p > t.from - 2 && p < t.to + 2; });
+    const gone = (s) => blocked(-7, s) || onTrack(-7, s) || TUNNELS.some((t) => { const p = lapPosition(s); return p > t.from - 2 && p < t.to + 2; });
     add([[pole.geometry("wood"), MAT.wood]], G, (i, s) => (gone(s) ? null : { x: -7, s, y: -0.1 }));
     add([[mergeGeometries(wires), MAT.matte, false]], G, (i, s) => (gone(s) || gone(s + G) ? null : { x: -7, s, y: -0.1 }));
   }

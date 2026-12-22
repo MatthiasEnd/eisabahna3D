@@ -15,6 +15,19 @@ Die 3D-Fassung von [Eisabahna](https://github.com/MatthiasEnd/Eisabahna): ’s B
 
 `M` Ton, `P`/`Esc` Pause. Die Grafikstufe lässt sich in den Einstellungen wählen; bei zu niedriger Bildrate senkt das Spiel die Auflösung von selbst.
 
+Wem schnell schwindlig wird: In den Einstellungen gibt es „Ruhige Kamera“. Dann fallen die Kurven sanfter aus, die Kamera zieht beim Spurwechsel kaum mit, und die große Kurve am Bodensee entfällt. Verlangt das Betriebssystem weniger Bewegung, ist sie von Anfang an eingeschaltet.
+
+## Die Strecke
+
+Eine Runde ist 4,8 km lang, vom Morgen in Schtuegert bis zum Abend am Bodensee:
+
+1. **Schtuegert:** Hauptbahnhof mit drehendem Stern, Großbaustelle Stuttgart 21
+2. **Schwäbische Alb:** Tunnel, Felskante, Windräder, Schafe, vor Ulm zieht Nebel auf
+3. **Ulm:** Stellwerk, Bahnhof mit Glashalle, Münster und Altstadt
+4. **Biberach** mit Kirche, danach das **Jordanbad** mit Saunagästen
+5. **Durlesbach** und das Kloster Reute
+6. **Meckebeure**, dahinter Alpen, Friedrichshafen und Schiffe; die große Kurve am See führt zurück nach Schtuegert
+
 ## Entwickeln
 
 ```bash
@@ -35,18 +48,23 @@ src/gfx/bend.js       Shader: gebogene Welt, Schraffur, Wind
 src/gfx/ink.js        Tuschekonturen, Papierkorn, Kolorierung
 src/gfx/sdf.js        weiche Formen für Figuren
 src/gfx/builder.js    Modelle aus Grundkörpern
-src/gfx/*.js          Böckle, Leute, Zug, Bahnhöfe, Landschaft, Himmel …
-assets/paint/         gemalte Vorlagen aus dem Original (Himmel, Alb, Dampf)
+src/gfx/land.js       Landschaft der Runde: Höhen, Bauplätze, Gleise, Bewuchs
+src/gfx/places.js     baut die Orte nach und nach auf und blendet sie ein
+src/gfx/places/       Schtuegert, Ulm, Biberach, Jordanbad, Durlesbach …
+src/gfx/painted.js    gemalte Fassaden auf echten 3D-Körpern
+src/gfx/mist.js       Nebel vor Ulm
+src/gfx/*.js          Böckle, Leute, Zug, Himmel, Bäume …
+assets/paint/         gemalte Vorlagen aus dem Original (Himmel, Dampf)
+assets/places/        gemalte Fassaden, Alb und Bodensee aus dem Original
 ```
 
-Alle Modelle und Oberflächen entstehen beim Start im Code. Es gibt keine 3D-Dateien zu laden.
+Alle Modelle entstehen im Code, es gibt keine 3D-Dateien zu laden. Die Bahnhöfe tragen die gemalten Fassaden des 2D-Spiels.
 
 ## Unterschiede zum Original
 
-- Durlesbach wird erreicht. Danach führt ein Tunnel zurück nach Schtuegert, und Runde 2 beginnt.
 - Spurwechsel funktioniert auch im Sprung und beim Ducken.
 - Das Teilen-Bild klappt auch, wenn `index.html` direkt geöffnet wird. Der QR-Code zeigt auf die Adresse, unter der das Spiel gerade läuft.
-- Neu: fünf Bahnhöfe mit Wahrzeichen, Tunnel, Kurven und eine Tageszeit vom Morgen bis zum Abendrot.
+- Zwei Tunnel, kreisende Raben am Himmel und ein Finale, bei dem die Kamera zum Wagen fährt.
 
 ## Lizenz
 

@@ -3,7 +3,7 @@ import { Sim } from "./sim.js";
 import { View, QUALITY_LEVELS } from "./gfx/view.js";
 import { SoundEngine } from "./audio.js";
 import { prepare, shareResult } from "./share.js";
-import { STATIONS, HIGHSCORE_KEY, QUALITY_KEY, SPEED_START } from "./config.js";
+import { STATIONS, LAP_LENGTH, HIGHSCORE_KEY, QUALITY_KEY, CALM_KEY, SPEED_START } from "./config.js";
 
 const $ = (id) => document.getElementById(id);
 const show = (el, on = true) => el.classList.toggle("hidden", !on);
@@ -22,6 +22,12 @@ function pickQuality() {
   return touch || (navigator.hardwareConcurrency || 4) <= 4 ? "medium" : "high";
 }
 
+/** Ohne eigene Wahl gilt, was im Betriebssystem unter „Bewegung reduzieren“ steht. */
+function prefersCalm() {
+  const saved = store.get(CALM_KEY);
+  return saved === null ? window.matchMedia("(prefers-reduced-motion: reduce)").matches : saved === "1";
+}
+
 class Game {
   constructor() {
     this.mode = "title"; // title | playing | paused | finale | ended
@@ -30,16 +36,17 @@ class Game {
     this.sound.onStateChange = () => this.syncSound();
     this.sim = new Sim((type, data) => this.onEvent(type, data));
     this.view = new View($("game-canvas"), pickQuality());
+    this.view.setCalm(prefersCalm(), true);
     this.sim.timers.grandma = Infinity; // die Oma kommt erst während der Fahrt
-    this.titleDistance = 40;
+    this.titleDistance = 0;
     this.last = 0;
     this.frames = { time: 0, count: 0, slow: 0 };
 
-    this.routeDots = STATIONS.map((s) => {
+    this.routeDots = [...STATIONS.map((s) => s.at), LAP_LENGTH].map((at) => {
       const dot = document.createElement("span");
       dot.className = "route-dot";
       $("route-stops").appendChild(dot);
-      return { dot, at: s.at / STATIONS[STATIONS.length - 1].at };
+      return { dot, at: at / LAP_LENGTH };
     });
     this.updateHighscore();
     this.bindMenus();
@@ -52,6 +59,15 @@ class Game {
     $("btn-start").disabled = false;
     $("btn-start").textContent = "Abfahrt!";
     requestAnimationFrame(this.tick);
+    this.buildAhead();
+  }
+
+  /** Die übrigen Orte entstehen nach und nach hinter dem Startmenü, damit das Spiel sofort bereit ist. */
+  buildAhead() {
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 60));
+    setTimeout(() => idle(() => {
+      if (this.view.places.buildNext(this.mode === "title" ? this.titleDistance : this.sim.distance)) this.buildAhead();
+    }), 60);
   }
 
   // --- Ablauf --------------------------------------------------------------
@@ -148,12 +164,12 @@ class Game {
       case "bike": s.playBikeBell(); break;
       case "raven": s.playRavenCaw(true); break;
       case "pinThrown": s.playRollingPinThrow(); break;
-      case "grandma": {
-        s.playGrandmaScold();
-        const p = this.view.train.root.position;
-        this.popup(data.quote, BAD, this.view.project({ clone: () => this.view.goatPoint().set(0, 5.4, p.z) }));
+      case "toss":
+        s.playRollingPinThrow();
+        if (data.quote) this.popup(data.quote, GOLD, this.wagonPoint());
         break;
-      }
+      case "thud": s.playCaskThud(data.strength); break;
+      case "grandma": s.playGrandmaScold(); this.popup(data.quote, BAD, this.wagonPoint()); break;
       case "brezel":
         s.playBrezel(data.streak);
         if (this.sim.brezels % 2 === 1 || data.streak >= 3) this.popup(`+${data.points}`, GOOD, at(2.4));
@@ -186,6 +202,11 @@ class Game {
   }
 
   // --- Anzeige -----------------------------------------------------------------
+
+  /** Über der hinteren Bühne des Zuges, in Bildschirmpixeln. */
+  wagonPoint() {
+    return this.view.project(this.view.goatPoint().set(0, 5.4, this.view.train.root.position.z));
+  }
 
   popup(text, color, { x, y }) {
     const el = document.createElement("div");
@@ -362,6 +383,18 @@ class Game {
         $(`val-${key}`).textContent = `${e.target.value}%`;
       });
     }
+
+    const calm = $("btn-settings-calm");
+    const syncCalm = () => {
+      calm.textContent = this.view.calm ? "An" : "Aus";
+      calm.setAttribute("aria-pressed", String(this.view.calm));
+    };
+    syncCalm();
+    click("btn-settings-calm", () => {
+      this.view.setCalm(!this.view.calm);
+      store.set(CALM_KEY, this.view.calm ? "1" : "0");
+      syncCalm();
+    });
 
     let quality = store.get(QUALITY_KEY) || "auto";
     $("btn-quality").textContent = QUALITY_NAMES[quality] || "Auto";

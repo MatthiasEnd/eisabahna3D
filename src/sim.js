@@ -5,11 +5,13 @@
  * Koordinaten: `d` ist der Abstand vor dem Böckle in Metern (0 = Böckle, negativ = vorbei).
  */
 import {
-  STATIONS, ROUTE_LENGTH, LAP_LENGTH, SPAWN_DISTANCE, SPEED_START, SPEED_MAX,
-  JUMP_DURATION, JUMP_HEIGHT, DUCK_DURATION, BUFFER_WINDOW, INVULN_TIME, OBSTACLES, QUOTES, isTunnel
+  STATIONS, LAP_LENGTH, RAMP_DISTANCE, SPAWN_DISTANCE, SPEED_START, SPEED_MAX, TOSS_WINDUP, TOSS_FOLLOW, TOSS_FLIGHT,
+  JUMP_DURATION, JUMP_HEIGHT, DUCK_DURATION, BUFFER_WINDOW, INVULN_TIME, OBSTACLES, QUOTES, isCovered
 } from "./config.js";
 
 const LANES = [-1, 0, 1];
+/** Aufschlag und zwei kleine Hüpfer eines geworfenen Fasses: [Sekunden nach dem Wurf, Wucht]. */
+const THUDS = [[TOSS_FLIGHT, 1], [TOSS_FLIGHT + 0.3, 0.5], [TOSS_FLIGHT + 0.48, 0.25]];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Sim {
@@ -48,13 +50,24 @@ export class Sim {
     };
     this.grandma = { active: false, t: 0, thrown: false, thrownAt: 0 };
     this.farmer = { active: true, t: 0, dur: 3.4 };
+    this.toss = { active: false, t: 0 };
+    this.prefill();
+  }
+
+  /** Die ersten Sekunden Strecke sind schon belegt, sonst liefe das Böckle lange ins Leere. */
+  prefill() {
+    const dt = 1 / 30;
+    for (let t = 0; t < 3; t += dt) {
+      this.updateSpawns(dt);
+      for (const e of this.entities) e.d -= this.speed * dt;
+    }
   }
 
   // --- Abgeleitete Werte -------------------------------------------------
 
   /** Steigt über alle Runden hinweg und fällt nie zurück. */
   get difficulty() {
-    const p = this.distance / LAP_LENGTH;
+    const p = this.distance / RAMP_DISTANCE;
     return p <= 1 ? p : 1 + (p - 1) * 0.35;
   }
 
@@ -63,12 +76,12 @@ export class Sim {
   }
 
   get routeProgress() {
-    return clamp(this.lapDistance / ROUTE_LENGTH, 0, 1);
+    return clamp(this.lapDistance / LAP_LENGTH, 0, 1);
   }
 
   /** Der Zug zieht bei Tempo etwas davon, damit genug Reaktionszeit bleibt. */
   get wagonDistance() {
-    return 15 + ((this.speed - SPEED_START) / (SPEED_MAX - SPEED_START)) * 10.5;
+    return 17 + ((this.speed - SPEED_START) / (SPEED_MAX - SPEED_START)) * 10;
   }
 
   pick(list) {
@@ -132,6 +145,7 @@ export class Sim {
 
     this.updateRoute();
     this.updateGoat(dt);
+    this.updateToss(dt);
     this.updatePassengers(dt);
     this.updateSpawns(dt);
     this.updateEntities(dt);
@@ -172,8 +186,42 @@ export class Sim {
   }
 
   peekFarmer(dur) {
-    if (this.grandma.active) return;
+    if (this.grandma.active || this.toss.active) return;
     this.farmer = { active: true, t: 0, dur };
+  }
+
+  /** Fässer in der Mitte wirft das Bäurle vom Wagen. Bis dahin fahren sie unsichtbar mit, der Zeitpunkt der Ankunft bleibt gleich. */
+  updateToss(dt) {
+    const toss = this.toss, rear = this.wagonDistance;
+    if (toss.active && (toss.t += dt) > TOSS_WINDUP + TOSS_FOLLOW) toss.active = false;
+    for (const e of this.entities) {
+      if (!e.toss) continue;
+      if (e.toss === "aboard" && e.d < rear + this.speed * TOSS_WINDUP) {
+        if (this.grandma.active) {
+          // Die Oma steht im Weg: Statt des Fasses fällt ein Koffer vom Dach
+          e.kind = "suitcase";
+          e.toss = null;
+          continue;
+        }
+        e.toss = "windup";
+        this.farmer.active = false;
+        this.toss = { active: true, t: 0 };
+      } else if (e.toss === "windup" && e.d <= rear) {
+        e.toss = "thrown";
+        e.flight = 0;
+        this.toss.t = Math.max(this.toss.t, TOSS_WINDUP);
+        this.emit("toss", { quote: this.random() < 0.5 ? this.pick(QUOTES.toss) : null });
+      } else if (e.toss === "thrown") {
+        const before = e.flight;
+        e.flight += dt;
+        for (const [at, strength] of THUDS) if (before < at && e.flight >= at) this.emit("thud", { entity: e, strength });
+      }
+    }
+  }
+
+  /** Holt das Bäurle gerade aus oder gleich? */
+  get tossSoon() {
+    return this.toss.active || this.entities.some((e) => (e.toss === "aboard" || e.toss === "windup") && e.d < this.wagonDistance + this.speed * (TOSS_WINDUP + 0.6));
   }
 
   updatePassengers(dt) {
@@ -197,7 +245,8 @@ export class Sim {
       }
       return;
     }
-    if ((this.timers.grandma -= dt) <= 0) {
+    if (this.toss.active) return;
+    if ((this.timers.grandma -= dt) <= 0 && !this.tossSoon) {
       this.farmer.active = false;
       this.grandma = { active: true, t: 0, thrown: false, thrownAt: 0 };
       this.emit("grandma", { quote: this.pick(QUOTES.grandma) });
@@ -237,7 +286,7 @@ export class Sim {
     if (t.row <= 0) {
       const gap = Math.max(0.84, 1.78 - Math.min(1.4, this.difficulty) * 0.52) + this.random() * 0.38;
       // Raben stürzen nicht durch Tunnelwände.
-      if (t.raven <= 0 && !isTunnel(this.distance + SPAWN_DISTANCE, 45)) {
+      if (t.raven <= 0 && !isCovered(this.distance + SPAWN_DISTANCE, 45)) {
         this.spawnRaven();
         t.raven = Math.max(13.5, 22 - Math.min(1.4, this.difficulty) * 4) + this.random() * 5;
         t.row = gap + 0.2;
@@ -283,9 +332,9 @@ export class Sim {
     for (const lane of lanes) {
       const r = this.random();
       const kind = lane === 0
-        ? (r < 0.42 ? "buffer_stop" : r < 0.74 ? "cask" : "suitcase")
-        : (r < 0.44 ? "cask" : r < 0.84 ? "suitcase" : "buffer_stop");
-      this.spawn({ type: "obstacle", kind, lane, d: SPAWN_DISTANCE });
+        ? (r < 0.56 ? "cask" : "suitcase") // auf dem Gleis des Zuges steht nie ein Prellbock
+        : (r < 0.38 ? "cask" : r < 0.74 ? "suitcase" : "buffer_stop");
+      this.spawn({ type: "obstacle", kind, lane, d: SPAWN_DISTANCE, toss: lane === 0 && kind === "cask" ? "aboard" : null });
       if (lanes.length === 1 && OBSTACLES[kind].jumpable && this.random() < 0.45) this.spawnArc(lane);
     }
   }
@@ -373,7 +422,6 @@ export class Sim {
   checkCollect(e) {
     const g = this.goat;
     if (Math.abs(e.d) > 1.15 || Math.abs(g.y - e.h) > 1.05) return;
-    if (g.duck > 0.05 && e.kind !== "brezel") return; // Brezeln hängen tief genug, um sie auch geduckt zu schnappen
     e.collected = true;
     let points = 0;
     let quote = null;

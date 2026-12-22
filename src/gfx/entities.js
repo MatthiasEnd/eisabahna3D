@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { Builder, paint } from "./builder.js";
 import { createCyclist, createRaven, createRollingPin } from "./people.js";
 import { rng, smoothstep, lerp } from "./noise.js";
-import { LANE_WIDTH } from "../config.js";
+import { LANE_WIDTH, TOSS_FLIGHT } from "../config.js";
 
 function bufferStop() {
   const b = new Builder(), w = "#86603d", iron = "#4a443e";
@@ -27,8 +27,8 @@ function bufferStop() {
   return b.build();
 }
 
-/** Liegt quer und rollt; Achse entlang x. */
-function cask() {
+/** Liegt quer auf dem Bauch; Achse entlang x. */
+export function createCask() {
   const b = new Builder(), profile = [];
   const r = (t) => 0.4 + 0.12 * (1 - Math.pow(t * 2 - 1, 2));
   for (let i = 0; i <= 14; i++) profile.push(new THREE.Vector2(r(i / 14), i / 14 * 1.25 - 0.625));
@@ -114,7 +114,7 @@ export function brezelGeometry() {
 
 const FACTORY = {
   buffer_stop: () => bufferStop(),
-  cask: () => cask(),
+  cask: () => createCask(),
   suitcase: () => suitcase(),
   hay: () => hay(),
   brezel: () => brezelGeometry().build(),
@@ -122,6 +122,14 @@ const FACTORY = {
   bicyclist: () => { const c = createCyclist(); c.root.userData.actor = c; return c.root; },
   raven: () => { const c = createRaven({ grimace: true }); c.root.userData.actor = c; c.root.scale.setScalar(1.35); return c.root; }
 };
+
+/** Höhe eines geworfenen Fasses: Bogen vom Bühnle, danach zwei kleine Hüpfer passend zum Rumpeln der Spiellogik. */
+export const TOSS_HEIGHT = 2.2;
+function tossHeight(t) {
+  const hop = (from, length, h) => (t > from && t < from + length ? 4 * h * ((t - from) / length) * (1 - (t - from) / length) : 0);
+  const u = t / TOSS_FLIGHT;
+  return u < 1 ? TOSS_HEIGHT * (1 - u) + 2.4 * u * (1 - u) : hop(TOSS_FLIGHT, 0.3, 0.34) + hop(TOSS_FLIGHT + 0.3, 0.18, 0.12);
+}
 
 export class Entities {
   constructor(scene) {
@@ -162,6 +170,10 @@ export class Entities {
     for (const e of sim.entities) {
       seen.add(e.id);
       let slot = this.active.get(e.id);
+      if (slot && slot.kind !== e.kind) {
+        this.release(slot.kind, slot.model);
+        slot = null;
+      }
       if (!slot) {
         slot = { kind: e.kind, model: this.pool[e.kind].pop() || this.create(e.kind) };
         this.active.set(e.id, slot);
@@ -213,15 +225,24 @@ export class Entities {
       m.position.y = 0.04;
       return;
     }
-    // Ladung in der Mitte purzelt vom Wagendach und bleibt auf den Schwellen liegen
     m.rotation.set(0, 0, 0);
+    if (e.kind === "cask") {
+      // Liegt still, in der Mitte fliegt es erst vom Bühnle herunter
+      const t = e.toss ? e.flight : Infinity;
+      m.visible = !e.toss || e.toss === "thrown";
+      m.position.y = 0.1 + (e.toss ? tossHeight(t) : 0);
+      m.userData.roll.rotation.x = (e.id % 5) - Math.max(0, 1 - t / (TOSS_FLIGHT + 0.48)) ** 2 * 9;
+      m.rotation.y = ((e.id % 7) - 3) * 0.05 * (e.toss ? smoothstep(0, TOSS_FLIGHT, t) : 1);
+      return;
+    }
+    // Koffer in der Mitte purzeln vom Wagendach und bleiben auf den Schwellen liegen
     if (e.lane === 0) {
       const t = (rear + 0.6 - e.d) / 5.5;
       m.visible = t > 0;
       const bounce = t > 1 && t < 1.5 ? Math.sin((t - 1) * 2 * Math.PI) * 0.32 : 0;
       m.position.y = 0.2 + (t < 1 ? 4.3 * (1 - t * t) : bounce);
-      if (t < 1) m.rotation.x = (1 - t) * (e.kind === "buffer_stop" ? -0.5 : 2.4);
-      if (e.kind === "suitcase") m.rotation.y = (e.id % 7) * 0.09 - 0.27;
+      if (t < 1) m.rotation.x = (1 - t) * 2.4;
+      m.rotation.y = (e.id % 7) * 0.09 - 0.27;
       if (t > 1 && !e.landed) {
         e.landed = true;
         e.justLanded = true;
@@ -229,6 +250,5 @@ export class Entities {
     } else if (e.kind === "suitcase") {
       m.rotation.y = (e.id % 9) * 0.1 - 0.4;
     }
-    if (m.userData.roll) m.userData.roll.rotation.x = -e.d * 0.75;
   }
 }

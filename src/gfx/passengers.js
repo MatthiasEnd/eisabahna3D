@@ -10,7 +10,7 @@ import { fbm, smoothstep } from "./noise.js";
 
 const SKIN = { light: "#e2b08e", tan: "#c98f69", dark: "#80553a" };
 /** Ohne Schraffur: Ringe um Arme und Beine sähen nach Gliederpuppe aus. */
-const FIGURE = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, defines: { STANDARD: "", NO_HATCH: "" } });
+export const FIGURE = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, defines: { STANDARD: "", NO_HATCH: "" } });
 const rotated = (g, pivot, rx, ry = 0, rz = 0) => g.translate(-pivot[0], -pivot[1], -pivot[2]).rotateZ(rz).rotateX(rx).rotateY(ry).translate(...pivot);
 
 /** Stofffalten und etwas Schatten in den Tiefen. */
@@ -20,7 +20,7 @@ const cloth = (amount = 1) => (c, x, y, z, n) => {
 };
 
 /** Kopf im eigenen Raum: Ursprung am Halsansatz, Blick nach +z. */
-function headParts(o) {
+export function headParts(o) {
   const skin = SKIN[o.skin || "light"], h = new Blob(0.03);
   h.cap([0, -0.05, -0.012], [0, 0.07, 0], 0.052, 0.05, skin).ell(0, 0.165, -0.008, 0.074, 0.094, 0.092, skin).ell(0, 0.098, 0.032, 0.05, 0.05, 0.052, skin);
   h.cap([0, 0.165, 0.082], [0, 0.132, 0.106], 0.008, 0.0125, skin, 0.012).cap([-0.04, 0.186, 0.072], [0.04, 0.186, 0.072], 0.009, 0.009, skin, 0.014);
@@ -169,11 +169,13 @@ const PEOPLE = [
 ];
 export const STANDING = 8;
 
-let models = null;
+export const PASSENGERS = PEOPLE.length;
+
+const models = [];
 
 /** Gruppe mit Figur `index`; 0 bis 7 stehen, danach kommen die Sitzenden. */
 export function createPassenger(index, scale = 1) {
-  models ||= PEOPLE.map(build);
+  models[index] ||= build(PEOPLE[index]);
   const group = new THREE.Group();
   for (const [geometry, material] of models[index]) {
     const m = new THREE.Mesh(geometry, material);

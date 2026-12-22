@@ -17,13 +17,14 @@ export const MAT = {
   iron: std({ roughness: 0.55, metalness: 0.55 }),
   wood: std({ ...TEX.wood }),
   stone: std({ ...TEX.stone, roughness: 0.95 }),
+  rock: std({ ...TEX.rock, roughness: 0.95 }),
   roof: std({ ...TEX.roof, roughness: 0.8 }),
   plaster: std({ ...TEX.plaster, roughness: 0.95 }),
   bark: std({ ...TEX.bark, roughness: 1 }),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true })
 };
 /** Kacheln je Meter. */
-const UV_SCALE = { wood: 0.8, stone: 0.3, roof: 0.5, plaster: 0.4, bark: 0.8 };
+const UV_SCALE = { wood: 0.8, stone: 0.3, rock: 0.16, roof: 0.5, plaster: 0.4, bark: 0.8 };
 
 const tmpColor = new THREE.Color();
 const tmpMatrix = new THREE.Matrix4();
