@@ -155,7 +155,7 @@ function master() {
   sheet.frustumCulled = false;
   f.root.add(sheet);
   const hand = new THREE.Vector3(), other = new THREE.Vector3();
-  return { ...f, animate(t) {
+  return Object.assign(f, { animate(t) {
     const w = t * 4.2, swing = Math.sin(w), [l, r] = f.arms;
     // Beide Hände halten das Tuch und schlagen es von oben nach unten
     r.shoulder.rotation.set(-1.75 + swing * 0.75, 0, 0.12);
@@ -176,7 +176,7 @@ function master() {
     }
     p.needsUpdate = true;
     sheet.geometry.computeVertexNormals();
-  } };
+  } });
 }
 
 export const GUESTS = {
