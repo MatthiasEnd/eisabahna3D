@@ -228,7 +228,7 @@ export class Entities {
     m.rotation.set(0, 0, 0);
     if (e.kind === "cask") {
       // Liegt still, in der Mitte fliegt es erst vom Bühnle herunter
-      const t = e.toss ? e.flight : Infinity;
+      const t = e.toss ? e.flight || 0 : Infinity;
       m.visible = !e.toss || e.toss === "thrown";
       m.position.y = 0.1 + (e.toss ? tossHeight(t) : 0);
       m.userData.roll.rotation.x = (e.id % 5) - Math.max(0, 1 - t / (TOSS_FLIGHT + 0.48)) ** 2 * 9;
