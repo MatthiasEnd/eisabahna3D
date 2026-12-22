@@ -4,6 +4,7 @@ import { Blob } from "./sdf.js";
 import { Builder, MAT, paint } from "./builder.js";
 import { cellFlowers } from "./patterns.js";
 import { farmerHead, grandmaHead, cyclistHead } from "./faces.js";
+import { ravenHead } from "./raven.js";
 
 const SKIN = "#e2ab86";
 
@@ -223,16 +224,22 @@ function wing(side) {
 let ravenMaterial;
 let ravenGeometry;
 
-/** Blickrichtung +z. */
-export function createRaven() {
+/** Blickrichtung +z. `grimace`: mit der großen Fratze des Angreifers statt des schlichten Kopfs. */
+export function createRaven({ grimace = false } = {}) {
   ravenMaterial ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, side: THREE.DoubleSide });
   ravenGeometry ||= ravenBody();
   const root = new THREE.Group();
   root.add(mesh(ravenGeometry, MAT.gloss));
   const g = new Builder();
+  if (grimace) {
+    const head = ravenHead();
+    head.position.set(0, 0.1, 0.36);
+    head.scale.setScalar(0.82);
+    root.add(head);
+  }
   for (const s of [-1, 1]) {
-    g.ball("glow", 0.022, "#ffd24a", s * 0.075, 0.09, 0.37);
-    g.ball("gloss", 0.012, "#120d0a", s * 0.084, 0.092, 0.385);
+    if (!grimace) g.ball("glow", 0.022, "#ffd24a", s * 0.075, 0.09, 0.37);
+    if (!grimace) g.ball("gloss", 0.012, "#120d0a", s * 0.084, 0.092, 0.385);
     g.beam("matte", [s * 0.06, -0.1, 0], [s * 0.08, -0.22, 0.08], 0.018, "#2d2c30");
     g.beam("matte", [s * 0.08, -0.22, 0.08], [s * 0.08, -0.24, 0.16], 0.02, "#2d2c30");
   }

@@ -63,7 +63,6 @@ export function portrait(url, { w, h, x, y, s }, { hole = [0, 0, 0.001, 0.001], 
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.36;");
   };
   m.customProgramCacheKey = () => "portrait";
-  m.userData.map = map;
   return m;
 }
 

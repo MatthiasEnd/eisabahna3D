@@ -1,4 +1,4 @@
-/** ’s Böckle: weiches Netz mit echtem Zottelfell (Schalentechnik), Hörnern, Halsband und Gangarten. */
+/** ’s Böckle: weiches Netz mit echtem Zottelfell (Schalentechnik), Hörnern, Seilschlinge und Gangarten. */
 import * as THREE from "three";
 import { Blob } from "./sdf.js";
 import { Builder, MAT, paint } from "./builder.js";
@@ -138,19 +138,9 @@ export function createGoat({ furLayers = 14 } = {}) {
     return pivot;
   });
 
-  // Halsband mit Glöckle
-  const collar = new Builder();
-  collar.add("gloss", new THREE.TorusGeometry(0.235, 0.034, 10, 36), "#a52a1e");
-  collar.add("metal", new THREE.TorusGeometry(0.05, 0.012, 8, 18), "#d6ab4f", 0, 0.29, 0);
-  collar.cyl("metal", 0.03, 0.07, 0.1, "#d9a83c", 0, -0.3, 0);
-  const collarGroup = collar.build();
-  collarGroup.position.set(0, 0.39, -0.715);
-  collarGroup.rotation.x = 0.93;
-  collarGroup.scale.setScalar(1.14);
-  body.add(collarGroup);
-  // Unter dem Halsband die Seilschlinge, mit der er angebunden ist
+  // Seilschlinge um den Hals, mit der er angebunden ist
   const { group: loop, end: ropeAnchor } = neckLoop(0.3);
-  loop.position.set(0, 0.265, -0.62);
+  loop.position.set(0, 0.3, -0.65);
   loop.rotation.x = 0.93;
   body.add(loop);
 
