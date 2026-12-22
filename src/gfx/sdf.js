@@ -4,6 +4,9 @@
  */
 import * as THREE from "three";
 
+/** Vergröbert alle Netze auf schwächeren Geräten: 1 ist voll, 1.2 spart rund ein Drittel der Dreiecke. */
+export const detail = { cell: 1 };
+
 export class Blob {
   constructor(smooth = 0.06) {
     this.k = smooth;
@@ -79,6 +82,7 @@ export class Blob {
 
   /** `tint(color, x, y, z, normal)` darf die Farbe je Punkt noch verändern. */
   mesh(cell, tint) {
+    cell *= detail.cell;
     const min = this.box.min.clone().addScalar(-cell * 2.5), size = this.box.max.clone().sub(min).addScalar(cell * 2.5);
     const nx = Math.ceil(size.x / cell) + 1, ny = Math.ceil(size.y / cell) + 1, nz = Math.ceil(size.z / cell) + 1;
     const f = new Float32Array(nx * ny * nz), id = (x, y, z) => x + nx * (y + ny * z);

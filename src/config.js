@@ -32,14 +32,18 @@ export const LANE_WIDTH = 2.3;
 export const SPAWN_DISTANCE = 92;
 
 export const SPEED_START = 15;
-export const SPEED_MAX = 30;
-/** Nach dieser Strecke ist die Grundschwierigkeit erreicht, unabhängig von der Länge der Runde. */
+/** Diesem Tempo nähert sich die Fahrt immer weiter an, erreicht es aber nie ganz. */
+export const SPEED_MAX = 40;
+/** Nach dieser Strecke ist die Grundschwierigkeit erreicht, danach steigt sie langsamer, aber ohne Ende. */
 export const RAMP_DISTANCE = 2200;
 
 /** Das Bäurle holt so lange aus, wirft das Fass und schaut ihm noch kurz nach. */
 export const TOSS_WINDUP = 0.8;
 export const TOSS_FOLLOW = 0.6;
 export const TOSS_FLIGHT = 0.55;
+
+/** Kombo-Punkte, ab denen der Faktor auf 2, 3, 4 … steigt. */
+export const COMBO_STEPS = [10, 24, 42, 65, 95, 130, 175];
 
 export const JUMP_DURATION = 0.62;
 export const JUMP_HEIGHT = 2.15;
@@ -50,12 +54,14 @@ export const INVULN_TIME = 1.65;
 export const OBSTACLES = {
   buffer_stop: { jumpable: false, halfDepth: 0.95 },
   cask: { jumpable: true, halfDepth: 0.85, clear: 0.6 },
+  barrel: { jumpable: false, halfDepth: 0.95 },
   suitcase: { jumpable: true, halfDepth: 0.75, clear: 0.5 },
   bicyclist: { jumpable: false, halfDepth: 1.1 }
 };
 
 export const HIGHSCORE_KEY = "eisebahne_3d_highscore_v1";
 export const QUALITY_KEY = "eisebahne_3d_quality_v1";
+export const LOAD_KEY = "eisebahne_3d_load_v1";
 export const CALM_KEY = "eisebahne_3d_calm_v1";
 
 export const QUOTES = {
@@ -64,6 +70,7 @@ export const QUOTES = {
   rollingPin: ["Duck di!", "Aua! Nudelholz!", "Heida Bimbam!"],
   raven: ["Krah! Duck di!", "Frecher Rab!", "Au! Mei Kopf!"],
   bicyclist: ["Klingeling!", "Aufbasse!", "E-Bike Opa!"],
+  barrel: ["Obacht, groß’s Fass!", "Obacht! Uf d’ Seit!"],
   toss: ["Obacht!", "Hoppla!", "Vorsicht, Fass!", "Weg do!"],
   hayHeal: ["+1 Kraft!", "Frisch Fuader!"]
 };

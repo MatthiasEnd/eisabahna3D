@@ -13,16 +13,28 @@ import { InkPass } from "./ink.js";
 import { createGoat, HEAD } from "./goat.js";
 import { createRaven } from "./people.js";
 import { Rope } from "./rope.js";
+import { detail } from "./sdf.js";
 import { lerp, smoothstep, clamp } from "./noise.js";
 import { REUTE_AT } from "./land.js";
 import { LANE_WIDTH, LAP_LENGTH, TURN, lapPosition } from "../config.js";
 
 const QUALITY = {
-  high: { ratio: 2, samples: 4, shadow: 2048, density: 1, fur: 14 },
-  medium: { ratio: 1.5, samples: 2, shadow: 1024, density: 0.65, fur: 9 },
-  low: { ratio: 1, samples: 0, shadow: 0, density: 0.4, fur: 5 }
+  high: { ratio: 2, samples: 4, shadow: 2048, density: 1, fur: 14, cell: 1 },
+  medium: { ratio: 1.5, samples: 2, shadow: 1024, density: 0.65, fur: 8, cell: 1.18 },
+  low: { ratio: 1, samples: 0, shadow: 0, density: 0.4, fur: 5, cell: 1.35 }
 };
 export const QUALITY_LEVELS = Object.keys(QUALITY);
+
+/** Sparstufen, falls das Gerät nicht mitkommt: Auflösung, Anteil von Fell und Gräsern, Schatten. */
+const LOADS = [
+  { scale: 1, fur: 1, grass: 1, shadow: true },
+  { scale: 0.85, fur: 0.75, grass: 0.75, shadow: true },
+  { scale: 0.72, fur: 0.6, grass: 0.55, shadow: true },
+  { scale: 0.72, fur: 0.5, grass: 0.45, shadow: false },
+  { scale: 0.6, fur: 0.4, grass: 0.3, shadow: false },
+  { scale: 0.5, fur: 0.3, grass: 0.2, shadow: false }
+];
+export const MAX_LOAD = LOADS.length - 1;
 
 /** Mit ruhiger Kamera: so viel von Kurven und Seitenbewegung bleibt übrig. */
 const CALM = { curve: 0.3, follow: 0.35, turn: 0.13 };
@@ -45,6 +57,7 @@ export class View {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.q = QUALITY[quality];
     this.renderer.shadowMap.enabled = this.q.shadow > 0;
+    detail.cell = this.q.cell;
 
     const scene = (this.scene = new THREE.Scene());
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.3, 1400);
@@ -71,6 +84,7 @@ export class View {
     this.ravens = Array.from({ length: 5 }, (_, i) => {
       const r = createRaven();
       scene.add(r.root);
+      r.root.traverse((o) => { o.castShadow = false; }); // kreisen weit außerhalb des Schattenbereichs
       return { ...r, a: i * 1.4, radius: 16 + i * 7, height: 13 + i * 3.4, speed: 0.22 + (i % 3) * 0.05, cx: (i % 2 ? 1 : -1) * (12 + i * 5), cz: -48 - i * 16 };
     });
     this.ink = new InkPass(this.q.samples);
@@ -81,6 +95,7 @@ export class View {
     this.stepPhase = 0;
     this.finale = null;
     this.scale = 1;
+    this.load = 0;
     this.v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     this.resize();
   }
@@ -120,14 +135,15 @@ export class View {
     this.camera.updateProjectionMatrix();
   }
 
-  /** Bei zu geringer Bildrate erst die Auflösung stufenweise senken, zuletzt die Schatten abschalten. */
-  reduceLoad() {
-    if (this.scale > 0.55) {
-      this.scale *= 0.82;
-      this.resize();
-    } else {
-      this.sky.sun.castShadow = false;
-    }
+  /** Sparstufe 0 (alles) bis MAX_LOAD wählen. */
+  setLoad(level) {
+    const step = LOADS[level];
+    this.load = level;
+    this.scale = step.scale;
+    this.sky.sun.castShadow = step.shadow && this.q.shadow > 0;
+    this.goat.setFur(step.fur);
+    this.props.setGrass(step.grass);
+    this.resize();
   }
 
   reset() {

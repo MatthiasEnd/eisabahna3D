@@ -49,6 +49,15 @@ export function createCask() {
   return group;
 }
 
+/** Das große Fass steht hochkant und überragt das Böckle. */
+export function createBarrel() {
+  const group = createCask(), inner = group.userData.roll;
+  inner.rotation.z = Math.PI / 2;
+  inner.scale.setScalar(1.72);
+  inner.position.y = 1.08;
+  return group;
+}
+
 function suitcase() {
   const b = new Builder(), leather = "#a85a2c", dark = "#5e3219", brass = "#d6ab4f";
   b.box("matte", 1.3, 0.8, 0.52, leather, 0, 0.42, 0);
@@ -115,6 +124,7 @@ export function brezelGeometry() {
 const FACTORY = {
   buffer_stop: () => bufferStop(),
   cask: () => createCask(),
+  barrel: () => createBarrel(),
   suitcase: () => suitcase(),
   hay: () => hay(),
   brezel: () => brezelGeometry().build(),
@@ -137,7 +147,7 @@ export class Entities {
     this.pool = {};
     this.active = new Map();
     this.models = {};
-    for (const [kind, n] of Object.entries({ brezel: 40, buffer_stop: 4, cask: 6, suitcase: 6, hay: 2, bicyclist: 2, raven: 2, rolling_pin: 2 })) {
+    for (const [kind, n] of Object.entries({ brezel: 40, buffer_stop: 4, cask: 8, barrel: 2, suitcase: 8, hay: 2, bicyclist: 2, raven: 2, rolling_pin: 2 })) {
       this.pool[kind] = [];
       for (let i = 0; i < n; i++) this.release(kind, this.create(kind));
     }
@@ -226,6 +236,15 @@ export class Entities {
       return;
     }
     m.rotation.set(0, 0, 0);
+    if (e.kind === "barrel") {
+      // Überschlägt sich im Flug und kommt hochkant auf; danach wackelt es kurz nach
+      const t = e.flight || 0, u = Math.min(1, t / TOSS_FLIGHT), rest = Math.max(0, t - TOSS_FLIGHT);
+      m.visible = e.toss === "thrown";
+      m.position.y = 0.1 + tossHeight(t) * 0.9;
+      m.scale.setScalar(lerp(0.72, 1, smoothstep(0, 0.8, u)));
+      m.rotation.set((1 - u) * -1.5, 0, Math.sin(rest * 15) * 0.12 * Math.exp(-rest * 5));
+      return;
+    }
     if (e.kind === "cask") {
       // Liegt still, in der Mitte fliegt es erst vom Bühnle herunter
       const t = e.toss ? e.flight || 0 : Infinity;

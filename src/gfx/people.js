@@ -72,11 +72,17 @@ export function createFarmer() {
       load.visible = u < 1;
       load.position.set(0, lerp(0.42, 0.96, smoothstep(0.1, 0.6, u)) + out * 0.1, lerp(0.42, 0.4, out) - back * 0.06);
     },
-    /** Was das Bäurle gleich wirft. */
-    carry(model) {
-      model.position.y = -0.52 / 1.32;
-      model.scale.setScalar(1 / 1.32);
-      load.add(model);
+    /** Was das Bäurle gleich werfen kann, je Art ein Modell: [Modell, halbe Höhe, Größe]. */
+    carry(models) {
+      for (const [kind, [model, half, scale]] of Object.entries(models)) {
+        model.position.y = (-half * scale) / 1.32;
+        model.scale.setScalar(scale / 1.32);
+        model.name = kind;
+        load.add(model);
+      }
+    },
+    hold(kind) {
+      for (const model of load.children) model.visible = model.name === kind;
     }
   };
 }

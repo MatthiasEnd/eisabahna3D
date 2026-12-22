@@ -13,7 +13,9 @@ Die 3D-Fassung von [Eisabahna](https://github.com/MatthiasEnd/Eisabahna): ’s B
 | **Handy / Tablet** | links/rechts wischen oder tippen | nach oben wischen oder eigene Spur tippen | nach unten wischen |
 | **Tastatur** | `←` `→` oder `A` `D` | `↑`, `W` oder `Leertaste` | `↓` oder `S` |
 
-`M` Ton, `P`/`Esc` Pause. Die Grafikstufe lässt sich in den Einstellungen wählen; bei zu niedriger Bildrate senkt das Spiel die Auflösung von selbst.
+`M` Ton, `P`/`Esc` Pause. Die Grafikstufe lässt sich in den Einstellungen wählen; bei zu niedriger Bildrate spart das Spiel stufenweise an Auflösung, Fell, Gräsern und Schatten und merkt sich die Stufe eine Woche.
+
+In der Mitte wirft das Bäurle ab und zu ein großes Fass vom Wagen. Es bleibt hochkant stehen und ist zu hoch zum Springen, da hilft nur Ausweichen. Die meisten Brezeln liegen außen, und mit jeder Runde wird es schneller und enger.
 
 Wem schnell schwindlig wird: In den Einstellungen gibt es „Ruhige Kamera“. Dann fallen die Kurven sanfter aus, die Kamera zieht beim Spurwechsel kaum mit, und die große Kurve am Bodensee entfällt. Verlangt das Betriebssystem weniger Bewegung, ist sie von Anfang an eingeschaltet.
 

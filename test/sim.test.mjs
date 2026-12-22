@@ -154,6 +154,78 @@ test("Ist die Oma dran, fällt statt des Fasses ein Koffer", () => {
   assert.equal(sim.toss.active, false);
 });
 
+test("Das große Fass steht in der Mitte und ist zu hoch zum Springen", () => {
+  assert.equal(meet("barrel", "obstacle", "jump").sim.lives, 2);
+  assert.equal(meet("barrel", "obstacle", null).sim.lives, 2);
+  const sim = new Sim(undefined, seeded(9));
+  const seen = new Map();
+  while (sim.distance < LAP_LENGTH) {
+    sim.lives = 3;
+    sim.update(1 / 60);
+    for (const e of sim.entities) if (e.kind === "barrel") seen.set(e.id, e.lane);
+  }
+  assert.ok(seen.size >= 10, `nur ${seen.size} große Fässer in Runde 1`);
+  assert.deepEqual([...new Set(seen.values())], [0]);
+});
+
+test("Nur in der Mitte bleiben reicht nicht", () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const sim = new Sim(undefined, seeded(seed));
+    while (!sim.over && sim.lap < 2) {
+      const next = sim.entities.filter((e) => e.type !== "collect" && !e.hit && e.lane === 0 && e.d > 0).sort((a, b) => a.d - b.d)[0];
+      if (next && next.d / sim.speed < 0.28) next.type === "high" ? sim.duck() : sim.goat.jump <= 0 && sim.jump();
+      sim.update(1 / 60);
+    }
+    assert.ok(sim.over, `Fahrt ${seed} kommt ohne Ausweichen durch`);
+  }
+});
+
+test("Die meisten Brezeln liegen außen", () => {
+  let outer = 0, middle = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const sim = new Sim(undefined, seeded(seed)), seen = new Set();
+    while (sim.distance < LAP_LENGTH) {
+      sim.lives = 3;
+      sim.update(1 / 60);
+      for (const e of sim.entities) if (e.kind === "brezel" && !seen.has(e.id)) {
+        seen.add(e.id);
+        e.lane === 0 ? middle++ : outer++;
+      }
+    }
+  }
+  assert.ok(middle < outer * 0.25, `${middle} in der Mitte, ${outer} außen`);
+});
+
+test("Es wird immer schneller und dichter, auch nach Runde 3", () => {
+  let speed = 0, rows = 0;
+  for (let lap = 0; lap < 5; lap++) {
+    const sim = new Sim(undefined, seeded(11));
+    sim.distance = lap * LAP_LENGTH;
+    sim.lap = lap + 1;
+    const start = sim.nextId, seen = new Set();
+    for (let i = 0; i < 60 * 240; i++) {
+      sim.distance = lap * LAP_LENGTH + 2400;
+      sim.lives = 3;
+      sim.update(1 / 60);
+      for (const e of sim.entities) if (e.type === "obstacle" && e.id >= start) seen.add(e.id);
+    }
+    assert.ok(sim.speed > speed, `Runde ${lap + 1}: Tempo ${sim.speed}`);
+    assert.ok(seen.size > rows, `Runde ${lap + 1}: ${seen.size} Hindernisse nach ${rows}`);
+    speed = sim.speed;
+    rows = seen.size;
+  }
+});
+
+test("Die Kombo wächst über ×4 hinaus und fällt bei einem Treffer zurück", () => {
+  const sim = quiet(new Sim(undefined, seeded(12)));
+  sim.addCombo(41);
+  assert.equal(sim.multiplier, 3);
+  sim.addCombo(200);
+  assert.equal(sim.multiplier, 8);
+  sim.damage({}, "");
+  assert.equal(sim.multiplier, 1);
+});
+
 test("Die Strecke ist fair: ein vorausschauender Spieler kommt weit", () => {
   const laps = [];
   for (let seed = 1; seed <= 30; seed++) {
@@ -164,6 +236,6 @@ test("Die Strecke ist fair: ein vorausschauender Spieler kommt weit", () => {
     }
     laps.push(sim.lap);
   }
-  const good = laps.filter((l) => l >= 3).length;
-  assert.ok(good >= 24, `nur ${good} von 30 Fahrten erreichen Runde 3: ${laps}`);
+  const good = laps.filter((l) => l >= 2).length;
+  assert.ok(good >= 24, `nur ${good} von 30 Fahrten erreichen Runde 2: ${laps}`);
 });

@@ -53,6 +53,22 @@ function addPassengers(group, { people = [], seats = [] }, seed) {
   return all;
 }
 
+/** Bereich vor und hinter dem Böckle (z), in dem Schatten zu sehen sind; dahinter wird gar nichts mehr gezeichnet. */
+const SHADOW_FAR = -110, BEHIND = 40;
+
+/** Alle Netze eines Ortes mit ihrer Ausdehnung entlang der Strecke. */
+function measure(group) {
+  const parts = [], box = new THREE.Box3();
+  group.position.set(0, 0, 0);
+  group.updateMatrixWorld(true);
+  group.traverse((o) => {
+    if (!o.isMesh) return;
+    box.setFromObject(o);
+    if (!box.isEmpty()) parts.push({ o, near: box.max.z + 1.5, far: box.min.z - 1.5, cast: o.castShadow });
+  });
+  return parts;
+}
+
 export class Places {
   constructor(scroll, prepare) {
     this.scroll = scroll;
@@ -76,6 +92,7 @@ export class Places {
     });
     group.traverse((o) => { o.frustumCulled = false; });
     group.visible = false;
+    slot.parts = measure(group);
     this.scroll.add(group);
     slot.built = made;
     this.prepare?.(group);
@@ -107,6 +124,11 @@ export class Places {
       group.visible = rest < s.far;
       s.near = group.visible && rest < 95;
       if (!group.visible) continue;
+      const z = group.position.z + distance;
+      for (const { o, near, far, cast } of s.parts) {
+        o.layers.mask = z + far < BEHIND ? 1 : 0;
+        o.castShadow = cast && z + near > SHADOW_FAR;
+      }
       update?.(time, s.near, distance - (start - s.from));
       // Kaum merklich das Gewicht verlagern
       if (s.near) for (const { p, ry, phase } of s.people) p.rotation.y = ry + Math.sin(time * 0.7 + phase) * 0.05;

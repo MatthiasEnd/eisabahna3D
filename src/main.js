@@ -1,9 +1,9 @@
 /** Verbindet Spiellogik, 3D-Ansicht, Ton, Eingabe und Menüs. */
 import { Sim } from "./sim.js";
-import { View, QUALITY_LEVELS } from "./gfx/view.js";
+import { View, QUALITY_LEVELS, MAX_LOAD } from "./gfx/view.js";
 import { SoundEngine } from "./audio.js";
 import { prepare, shareResult } from "./share.js";
-import { STATIONS, LAP_LENGTH, HIGHSCORE_KEY, QUALITY_KEY, CALM_KEY, SPEED_START } from "./config.js";
+import { STATIONS, LAP_LENGTH, HIGHSCORE_KEY, QUALITY_KEY, LOAD_KEY, CALM_KEY, SPEED_START } from "./config.js";
 
 const $ = (id) => document.getElementById(id);
 const show = (el, on = true) => el.classList.toggle("hidden", !on);
@@ -22,6 +22,13 @@ function pickQuality() {
   return touch || (navigator.hardwareConcurrency || 4) <= 4 ? "medium" : "high";
 }
 
+/** Sparstufe der letzten Tage, damit ein schwaches Gerät nicht jedes Mal neu ruckelt. Nach einer Woche wird frisch gemessen. */
+const WEEK = 7 * 24 * 3600 * 1000;
+function savedLoad(quality) {
+  const [level, at, tier] = (store.get(LOAD_KEY) || "").split(":");
+  return tier === quality && Date.now() - at < WEEK ? Math.min(MAX_LOAD, +level || 0) : 0;
+}
+
 /** Ohne eigene Wahl gilt, was im Betriebssystem unter „Bewegung reduzieren“ steht. */
 function prefersCalm() {
   const saved = store.get(CALM_KEY);
@@ -35,12 +42,14 @@ class Game {
     this.sound = new SoundEngine();
     this.sound.onStateChange = () => this.syncSound();
     this.sim = new Sim((type, data) => this.onEvent(type, data));
-    this.view = new View($("game-canvas"), pickQuality());
+    this.quality = pickQuality();
+    this.view = new View($("game-canvas"), this.quality);
+    this.view.setLoad(savedLoad(this.quality));
     this.view.setCalm(prefersCalm(), true);
     this.sim.timers.grandma = Infinity; // die Oma kommt erst während der Fahrt
     this.titleDistance = 0;
     this.last = 0;
-    this.frames = { time: 0, count: 0, slow: 0 };
+    this.frames = { time: 0, count: 0, slow: 0, steady: 0, before: 0, stuck: 0 };
 
     this.routeDots = [...STATIONS.map((s) => s.at), LAP_LENGTH].map((at) => {
       const dot = document.createElement("span");
@@ -67,7 +76,7 @@ class Game {
     const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 60));
     setTimeout(() => idle(() => {
       if (this.view.places.buildNext(this.mode === "title" ? this.titleDistance : this.sim.distance)) this.buildAhead();
-    }), 60);
+    }), this.mode === "title" ? 16 : 120);
   }
 
   // --- Ablauf --------------------------------------------------------------
@@ -133,20 +142,28 @@ class Game {
     if (this.mode === "finale" && this.view.finale.t > 2.1) this.showEnd();
   }
 
-  /** Läuft es dauerhaft zäh, wird die Auflösung verringert statt das Spiel langsam. */
+  /** Läuft es dauerhaft zäh, spart das Spiel stufenweise an der Grafik, bis es flüssig ist. */
   watchFrameRate(dt) {
-    if (dt <= 0 || dt > 0.5 || document.hidden) return;
+    if (dt <= 0 || dt > 0.5 || document.hidden || this.mode === "paused") return;
     const f = this.frames;
     f.time += dt;
     f.count++;
-    if (f.time < 2.5) return;
-    f.slow = f.count / f.time < 42 ? f.slow + 1 : 0;
+    if (Math.abs(dt - 1 / 30) < 0.003) f.steady++;
+    if (f.time < 1.5) return;
+    const rate = f.count / f.time, capped = f.steady > f.count * 0.9;
+    f.slow = rate < 45 ? f.slow + 1 : 0;
     // Einzelne Ruckler (Laden, Shader übersetzen) zählen nicht
     if (f.slow >= 2) {
-      this.view.reduceLoad();
       f.slow = 0;
+      // Exakt 30 Bilder, und Sparen ändert nichts: Dann bremst der Stromsparmodus, nicht die Grafik
+      f.stuck = capped && rate < f.before * 1.05 ? f.stuck + 1 : 0;
+      f.before = rate;
+      if (f.stuck < 2 && this.view.load < MAX_LOAD) {
+        this.view.setLoad(this.view.load + 1);
+        store.set(LOAD_KEY, `${this.view.load}:${Date.now()}:${this.quality}`);
+      }
     }
-    f.time = f.count = 0;
+    f.time = f.count = f.steady = 0;
   }
 
   // --- Ereignisse der Spiellogik ---------------------------------------------
@@ -167,6 +184,10 @@ class Game {
       case "toss":
         s.playRollingPinThrow();
         if (data.quote) this.popup(data.quote, GOLD, this.wagonPoint());
+        break;
+      case "barrel":
+        s.playWhistle(true);
+        this.popup(data.quote, BAD, this.wagonPoint());
         break;
       case "thud": s.playCaskThud(data.strength); break;
       case "grandma": s.playGrandmaScold(); this.popup(data.quote, BAD, this.wagonPoint()); break;
@@ -402,6 +423,7 @@ class Game {
       const order = Object.keys(QUALITY_NAMES);
       quality = order[(order.indexOf(quality) + 1) % order.length];
       store.set(QUALITY_KEY, quality);
+      store.set(LOAD_KEY, "");
       $("btn-quality").textContent = QUALITY_NAMES[quality];
       show($("quality-hint"));
     });

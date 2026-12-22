@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { Builder } from "./builder.js";
 import { createFarmer, createGrandma } from "./people.js";
-import { createCask } from "./entities.js";
+import { createCask, createBarrel } from "./entities.js";
 import { smoothstep } from "./noise.js";
 import { railHitch } from "./rope.js";
 import { TOSS_WINDUP, TOSS_FOLLOW } from "../config.js";
@@ -174,7 +174,7 @@ export class Train {
     this.hook = hitch.end;
 
     this.farmer = createFarmer();
-    this.farmer.carry(createCask());
+    this.farmer.carry({ cask: [createCask(), 0.52, 1], barrel: [createBarrel(), 0.8, 0.72] });
     this.grandma = createGrandma();
     for (const p of [this.farmer, this.grandma]) {
       p.slot = new THREE.Group();
@@ -207,6 +207,7 @@ export class Train {
     const f = sim.farmer, g = sim.grandma, toss = sim.toss;
     if (toss.active) {
       step(this.farmer, toss.t, TOSS_WINDUP + TOSS_FOLLOW - toss.t, 0);
+      this.farmer.hold(toss.kind);
       this.farmer.toss(toss.t / TOSS_WINDUP);
     } else {
       step(this.farmer, f.active ? f.t : 0, f.active ? f.dur - f.t : 0, -0.25);
