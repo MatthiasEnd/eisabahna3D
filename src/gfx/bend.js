@@ -77,7 +77,7 @@ THREE.ShaderChunk.project_vertex += `
   #endif
 #endif`;
 THREE.ShaderChunk.opaque_fragment = `
-#ifdef STANDARD
+#if defined(STANDARD) && !defined(NO_HATCH)
 {
   const vec3 W = vec3(0.3, 0.59, 0.11);
   float lit = dot(totalDiffuse, W) / (dot(diffuseColor.rgb, W) + 0.02);

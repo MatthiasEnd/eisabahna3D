@@ -372,7 +372,8 @@ export class Sim {
 
   checkCollect(e) {
     const g = this.goat;
-    if (Math.abs(e.d) > 1.15 || g.duck > 0.05 || Math.abs(g.y - e.h) > 1.05) return;
+    if (Math.abs(e.d) > 1.15 || Math.abs(g.y - e.h) > 1.05) return;
+    if (g.duck > 0.05 && e.kind !== "brezel") return; // Brezeln hängen tief genug, um sie auch geduckt zu schnappen
     e.collected = true;
     let points = 0;
     let quote = null;

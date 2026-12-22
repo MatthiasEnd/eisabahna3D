@@ -102,6 +102,15 @@ test("Brezelbogen lässt sich mit einem Sprung ganz einsammeln", () => {
   }
 });
 
+test("Brezeln lassen sich auch geduckt einsammeln", () => {
+  const sim = quiet(new Sim(undefined, seeded(5)));
+  sim.spawn({ type: "collect", kind: "brezel", lane: 0, d: 3 });
+  sim.duck();
+  for (let i = 0; i < 20; i++) sim.update(1 / 60);
+  assert.ok(sim.goat.duck > 0);
+  assert.equal(sim.brezels, 1);
+});
+
 test("Die Strecke ist fair: ein vorausschauender Spieler kommt weit", () => {
   const laps = [];
   for (let seed = 1; seed <= 30; seed++) {

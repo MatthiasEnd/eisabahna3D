@@ -120,7 +120,7 @@ const FACTORY = {
   brezel: () => brezelGeometry().build(),
   rolling_pin: () => { const p = createRollingPin(); p.scale.setScalar(1.5); return p; },
   bicyclist: () => { const c = createCyclist(); c.root.userData.actor = c; return c.root; },
-  raven: () => { const c = createRaven(); c.root.userData.actor = c; c.root.scale.setScalar(1.35); return c.root; }
+  raven: () => { const c = createRaven({ grimace: true }); c.root.userData.actor = c; c.root.scale.setScalar(1.35); return c.root; }
 };
 
 export class Entities {
@@ -196,11 +196,14 @@ export class Entities {
       return;
     }
     if (e.kind === "raven") {
-      // Hoch über der Strecke anfliegen, dann im Sturzflug auf Kopfhöhe
-      const dive = smoothstep(48, 9, e.d), up = smoothstep(-1, -9, e.d);
-      m.position.x = x + (1 - dive) * (e.id % 2 ? 7 : -7);
+      // Hoch über der Strecke anfliegen, dann im Sturzflug auf Kopfhöhe. Neben dem Zug bleibt er weit genug
+      // draußen und zieht erst hinter dem letzten Wagen in seine Spur.
+      const side = e.lane || (e.id % 2 ? 1 : -1), dive = smoothstep(48, 9, e.d), up = smoothstep(-1, -9, e.d);
+      const path = (d) => x + side * Math.pow(Math.pow((1 - smoothstep(48, 9, d)) * 7, 4) + Math.pow((e.lane ? 1.6 : 3.9) * smoothstep(3.5, rear + 1, d), 4), 0.25);
+      const turn = Math.max(-0.5, Math.min(0.5, Math.atan(path(e.d - 0.5) - path(e.d + 0.5))));
+      m.position.x = path(e.d);
       m.position.y = lerp(11, 1.75, dive) + up * 3;
-      m.rotation.set((1 - dive) * 0.2 + dive * (1 - smoothstep(16, 9, e.d)) * 0.5 - up * 0.5, (1 - dive) * (e.id % 2 ? -0.25 : 0.25), 0);
+      m.rotation.set((1 - dive) * 0.2 + dive * (1 - smoothstep(16, 9, e.d)) * 0.5 - up * 0.5, turn, -turn * 0.8);
       m.userData.actor.animate(time * 13, 1 - dive * 0.35);
       return;
     }

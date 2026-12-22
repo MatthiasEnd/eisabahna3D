@@ -11,6 +11,7 @@ import { Particles } from "./particles.js";
 import { InkPass } from "./ink.js";
 import { createGoat, HEAD } from "./goat.js";
 import { createRaven } from "./people.js";
+import { Rope } from "./rope.js";
 import { lerp, smoothstep, clamp } from "./noise.js";
 import { LANE_WIDTH, ROUTE_LENGTH, LAP_LENGTH } from "../config.js";
 
@@ -20,35 +21,6 @@ const QUALITY = {
   low: { ratio: 1, samples: 0, shadow: 0, density: 0.4, fur: 5 }
 };
 export const QUALITY_LEVELS = Object.keys(QUALITY);
-
-const ROPE_SEGMENTS = 26;
-
-class Rope {
-  constructor(scene) {
-    const g = new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(), new THREE.Vector3(0, 0, -1)), ROPE_SEGMENTS, 0.035, 6);
-    const colors = new Float32Array(g.attributes.position.count * 3), c = new THREE.Color();
-    for (let i = 0; i <= ROPE_SEGMENTS; i++) for (let j = 0; j <= 6; j++) c.set((i + j) % 2 ? "#caa965" : "#a3824a").toArray(colors, (i * 7 + j) * 3);
-    g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    this.mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
-    this.mesh.castShadow = true;
-    this.mesh.frustumCulled = false;
-    scene.add(this.mesh);
-  }
-
-  update(a, b, sag, sway) {
-    const p = this.mesh.geometry.attributes.position, n = this.mesh.geometry.attributes.normal;
-    for (let i = 0; i <= ROPE_SEGMENTS; i++) {
-      const t = i / ROPE_SEGMENTS, belly = 4 * t * (1 - t);
-      const x = lerp(a.x, b.x, t) + sway * belly, y = Math.max(0.42, lerp(a.y, b.y, t) - sag * belly), z = lerp(a.z, b.z, t);
-      for (let j = 0; j <= 6; j++) {
-        const r = (j / 6) * Math.PI * 2, k = i * 7 + j;
-        p.setXYZ(k, x + Math.cos(r) * 0.036, y + Math.sin(r) * 0.036, z);
-        n.setXYZ(k, Math.cos(r), Math.sin(r), 0);
-      }
-    }
-    p.needsUpdate = n.needsUpdate = true;
-  }
-}
 
 export class View {
   constructor(canvas, quality) {
@@ -260,10 +232,10 @@ export class View {
     this.particles.light.copy(this.sky.mood.tint).multiplyScalar(1 - inside * 0.45);
     this.scene.fog.density = lerp(0.0062, 0.011, inside);
 
-    // Seil vom Zughaken zum Halsband
+    // Seil vom Knoten am Geländer zur Schlinge um den Hals
     const hook = this.train.hook.getWorldPosition(this.v[0]);
-    const collar = this.finale ? this.v[1].copy(this.goat.head.position).add({ x: 0, y: -0.35, z: 0 }) : this.goat.ropeAnchor.getWorldPosition(this.v[1]);
-    this.rope.update(hook, collar, this.finale ? 0.5 : 0.34 + Math.sin(t * 5) * 0.1 - g.y * 0.12, Math.sin(t * 3.1) * 0.12 - g.lean * 1.1);
+    const collar = this.finale ? this.v[1].copy(this.goat.head.position).add({ x: 0.1, y: -0.35, z: 0 }) : this.goat.ropeAnchor.getWorldPosition(this.v[1]);
+    this.rope.update(hook, collar, this.finale ? 0.3 : 0.5 + Math.sin(t * 5) * 0.1 - g.y * 0.12, Math.sin(t * 3.1) * 0.12 - g.lean * 1.1);
 
     this.updateRavens(t);
     this.emitAmbient(dt, sim, speed, mode);
