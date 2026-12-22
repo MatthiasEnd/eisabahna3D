@@ -6,12 +6,14 @@
  */
 import {
   STATIONS, LAP_LENGTH, RAMP_DISTANCE, SPAWN_DISTANCE, SPEED_START, SPEED_MAX, TOSS_WINDUP, TOSS_FOLLOW, TOSS_FLIGHT,
-  JUMP_DURATION, JUMP_HEIGHT, DUCK_DURATION, BUFFER_WINDOW, INVULN_TIME, OBSTACLES, QUOTES, isCovered
+  JUMP_DURATION, JUMP_HEIGHT, DUCK_DURATION, BUFFER_WINDOW, INVULN_TIME, COMBO_STEPS, OBSTACLES, QUOTES, isCovered
 } from "./config.js";
 
 const LANES = [-1, 0, 1];
 /** Aufschlag und zwei kleine Hüpfer eines geworfenen Fasses: [Sekunden nach dem Wurf, Wucht]. */
 const THUDS = [[TOSS_FLIGHT, 1], [TOSS_FLIGHT + 0.3, 0.5], [TOSS_FLIGHT + 0.48, 0.25]];
+/** Fallende Kurve von `from` (Anfang) gegen `to`, ohne es je zu erreichen. */
+const ease = (from, to, difficulty, rate) => to + (from - to) * Math.exp(-difficulty * rate);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Sim {
@@ -46,11 +48,11 @@ export class Sim {
     };
     this.timers = {
       row: 0.2, collect: 0.4, hay: 9, bike: 14, raven: 20 + this.random() * 6,
-      grandma: 34 + this.random() * 12, farmer: 7
+      grandma: 34 + this.random() * 12, farmer: 7, barrel: 7 + this.random() * 4
     };
     this.grandma = { active: false, t: 0, thrown: false, thrownAt: 0 };
     this.farmer = { active: true, t: 0, dur: 3.4 };
-    this.toss = { active: false, t: 0 };
+    this.toss = { active: false, t: 0, kind: "cask" };
     this.prefill();
   }
 
@@ -68,7 +70,7 @@ export class Sim {
   /** Steigt über alle Runden hinweg und fällt nie zurück. */
   get difficulty() {
     const p = this.distance / RAMP_DISTANCE;
-    return p <= 1 ? p : 1 + (p - 1) * 0.35;
+    return p <= 1 ? p : 1 + (p - 1) * 0.45;
   }
 
   get lapDistance() {
@@ -81,7 +83,7 @@ export class Sim {
 
   /** Der Zug zieht bei Tempo etwas davon, damit genug Reaktionszeit bleibt. */
   get wagonDistance() {
-    return 17 + ((this.speed - SPEED_START) / (SPEED_MAX - SPEED_START)) * 10;
+    return 17 + (this.speed - SPEED_START) * 0.67;
   }
 
   pick(list) {
@@ -132,7 +134,7 @@ export class Sim {
   update(dt) {
     if (this.over) return;
     this.time += dt;
-    this.speed = SPEED_START + Math.min(SPEED_MAX - SPEED_START, Math.pow(this.difficulty, 1.12) * 8.6);
+    this.speed = ease(SPEED_START, SPEED_MAX, this.difficulty, 0.58);
     const step = this.speed * dt;
     this.distance += step;
 
@@ -205,12 +207,13 @@ export class Sim {
         }
         e.toss = "windup";
         this.farmer.active = false;
-        this.toss = { active: true, t: 0 };
+        this.toss = { active: true, t: 0, kind: e.kind };
+        if (e.kind === "barrel") this.emit("barrel", { quote: this.pick(QUOTES.barrel) });
       } else if (e.toss === "windup" && e.d <= rear) {
         e.toss = "thrown";
         e.flight = 0;
         this.toss.t = Math.max(this.toss.t, TOSS_WINDUP);
-        this.emit("toss", { quote: this.random() < 0.5 ? this.pick(QUOTES.toss) : null });
+        this.emit("toss", { quote: e.kind === "cask" && this.random() < 0.5 ? this.pick(QUOTES.toss) : null });
       } else if (e.toss === "thrown") {
         const before = e.flight;
         e.flight += dt;
@@ -275,20 +278,20 @@ export class Sim {
 
   updateSpawns(dt) {
     const t = this.timers;
-    for (const key of ["row", "collect", "hay", "bike", "raven"]) t[key] -= dt;
+    for (const key of ["row", "collect", "hay", "bike", "raven", "barrel"]) t[key] -= dt;
 
     if (t.bike <= 0) {
       t.bike = this.trySpawnBike()
-        ? Math.max(9.5, 16.5 - Math.min(1.4, this.difficulty) * 3.8) + this.random() * 4
+        ? ease(16.5, 6.5, this.difficulty, 0.5) + this.random() * 4
         : 0.3;
     }
 
     if (t.row <= 0) {
-      const gap = Math.max(0.84, 1.78 - Math.min(1.4, this.difficulty) * 0.52) + this.random() * 0.38;
+      const gap = ease(1.68, 0.68, this.difficulty, 0.85) + this.random() * 0.34;
       // Raben stürzen nicht durch Tunnelwände.
       if (t.raven <= 0 && !isCovered(this.distance + SPAWN_DISTANCE, 45)) {
         this.spawnRaven();
-        t.raven = Math.max(13.5, 22 - Math.min(1.4, this.difficulty) * 4) + this.random() * 5;
+        t.raven = ease(21, 8, this.difficulty, 0.45) + this.random() * 5;
         t.row = gap + 0.2;
       } else {
         this.spawnRow();
@@ -303,7 +306,8 @@ export class Sim {
 
     if (t.hay <= 0) {
       if (this.lives < 3 || this.random() < 0.28) this.spawnHay();
-      t.hay = this.lives < 3 ? 6 + this.random() * 3 : 14 + this.random() * 6;
+      // Frisches Futter wird mit der Zeit rar
+      t.hay = this.lives < 3 ? ease(9, 38, this.difficulty, 0.6) + this.random() * 4 : 14 + this.random() * 6;
     }
   }
 
@@ -315,8 +319,9 @@ export class Sim {
   /** Eine Hindernisreihe; mindestens eine von der letzten Lücke aus erreichbare Spur bleibt frei. */
   spawnRow() {
     const difficulty = this.difficulty;
-    const doubleChance = difficulty > 0.28 ? Math.min(0.46, 0.1 + (difficulty - 0.28) * 0.22) : 0.04;
-    const count = this.random() < doubleChance ? 2 : 1;
+    if (this.timers.barrel <= 0 && this.spawnBarrel()) return;
+    if (difficulty > 1 && this.random() < ease(0, 0.2, difficulty - 1, 0.6) && this.spawnWall()) return;
+    const count = this.random() < ease(0.04, 0.7, difficulty, 0.5) ? 2 : 1;
 
     const reachable = LANES.filter((l) => this.lastOpenLanes.some((open) => Math.abs(l - open) <= 1));
     const guaranteed = this.pick(reachable);
@@ -335,8 +340,38 @@ export class Sim {
         ? (r < 0.56 ? "cask" : "suitcase") // auf dem Gleis des Zuges steht nie ein Prellbock
         : (r < 0.38 ? "cask" : r < 0.74 ? "suitcase" : "buffer_stop");
       this.spawn({ type: "obstacle", kind, lane, d: SPAWN_DISTANCE, toss: lane === 0 && kind === "cask" ? "aboard" : null });
-      if (lanes.length === 1 && OBSTACLES[kind].jumpable && this.random() < 0.45) this.spawnArc(lane);
+      if (lanes.length === 1 && OBSTACLES[kind].jumpable && this.random() < (lane === 0 ? 0.15 : 0.6)) this.spawnArc(lane);
     }
+  }
+
+  /** Das große Fass steht hochkant mitten im Gleis und ist zu hoch zum Springen: Wer in der Mitte läuft, muss zur Seite. */
+  spawnBarrel() {
+    if (this.entities.some((e) => e.lane === 0 && e.d > SPAWN_DISTANCE - 8)) return false;
+    const lanes = [0];
+    // Später steht manchmal auch noch eine Seite voll
+    if (this.random() < ease(0, 0.6, this.difficulty, 0.4)) {
+      const side = this.random() < 0.5 ? -1 : 1;
+      if (this.lastOpenLanes.includes(-side) || this.lastOpenLanes.includes(0)) {
+        lanes.push(side);
+        this.spawn({ type: "obstacle", kind: this.random() < 0.5 ? "cask" : "suitcase", lane: side, d: SPAWN_DISTANCE, toss: null });
+      }
+    }
+    this.spawn({ type: "obstacle", kind: "barrel", lane: 0, d: SPAWN_DISTANCE, toss: "aboard" });
+    this.lastOpenLanes = LANES.filter((l) => !lanes.includes(l));
+    this.timers.barrel = ease(12, 4.5, this.difficulty, 0.5) + this.random() * 4;
+    return true;
+  }
+
+  /** Quer über alle Spuren liegt etwas: Ausweichen hilft nicht, aber jedes Stück lässt sich überspringen. */
+  spawnWall() {
+    if (this.entities.some((e) => e.d > SPAWN_DISTANCE - 10)) return false;
+    for (const lane of LANES) {
+      const kind = this.random() < 0.5 ? "cask" : "suitcase";
+      this.spawn({ type: "obstacle", kind, lane, d: SPAWN_DISTANCE, toss: lane === 0 && kind === "cask" ? "aboard" : null });
+    }
+    this.lastOpenLanes = LANES;
+    this.timers.collect = Math.max(this.timers.collect, 0.6);
+    return true;
   }
 
   /** Brezelbogen, der genau der Sprungkurve über das Hindernis folgt. */
@@ -381,10 +416,12 @@ export class Sim {
 
   spawnBrezels() {
     const free = this.freeLanes(SPAWN_DISTANCE - 13);
-    if (!free.length) return;
-    const start = this.pick(free);
+    // Das meiste liegt außen, wer nur in der Mitte läuft, geht fast leer aus
+    const outer = free.filter((l) => l !== 0);
+    if (!free.length || (!outer.length && this.random() > 0.3)) return;
+    const start = outer.length && this.random() < 0.88 ? this.pick(outer) : this.pick(free);
     const neighbours = free.filter((l) => Math.abs(l - start) === 1);
-    const diagonal = this.random() < 0.35 && neighbours.length > 0;
+    const diagonal = this.random() < 0.25 && neighbours.length > 0;
     const end = diagonal ? this.pick(neighbours) : start;
     const count = diagonal ? 4 + Math.floor(this.random() * 2) : 4 + Math.floor(this.random() * 3);
     for (let i = 0; i < count; i++) {
@@ -465,7 +502,7 @@ export class Sim {
       if (e.cleared && e.d < 0) return; // beim Landen hinter dem Hindernis nicht mehr hängen bleiben
       e.hit = true;
       const quote = e.kind === "bicyclist" ? this.pick(QUOTES.bicyclist)
-        : g.jump > 0.08 && !spec.jumpable ? "Zu hoch!" : this.pick(QUOTES.hit);
+        : g.jump > 0.08 && !spec.jumpable && e.kind !== "bicyclist" ? "Zu hoch!" : this.pick(QUOTES.hit);
       this.damage(e, quote);
     } else if (e.cleared && e.d < 0) {
       e.hit = true;
@@ -477,7 +514,7 @@ export class Sim {
     const points = base * this.multiplier;
     this.score += points;
     this.emit("dodge", { label, points, entity });
-    this.addCombo(2);
+    this.addCombo(entity.lane === 0 ? 1 : 2);
   }
 
   damage(entity, quote) {
@@ -498,7 +535,7 @@ export class Sim {
 
   addCombo(amount) {
     this.combo += amount;
-    const next = Math.min(4, 1 + Math.floor(this.combo / 10));
+    const next = 1 + COMBO_STEPS.filter((at) => this.combo >= at).length;
     if (next > this.multiplier) {
       this.multiplier = next;
       this.emit("combo", { multiplier: next });

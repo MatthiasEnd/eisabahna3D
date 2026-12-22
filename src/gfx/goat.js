@@ -53,6 +53,7 @@ function furry(geometry, length, layers, density = 46) {
     shells.frustumCulled = false;
     shells.receiveShadow = true;
     shells.name = "fur";
+    shells.userData.layers = layers;
     group.add(shells);
   }
   return group;
@@ -209,5 +210,17 @@ export function createGoat({ furLayers = 14 } = {}) {
     root.visible = !(g.invuln > 0 && g.flash <= 0 && Math.sin(time * 38) > 0.45);
   }
 
-  return { root, body, head, ropeAnchor, animate };
+  const fur = [];
+  root.traverse((o) => { if (o.name === "fur") fur.push(o); });
+  /** Weniger Fellschichten, gleiche Länge. */
+  function setFur(share) {
+    for (const m of fur) {
+      const layer = m.geometry.attributes.layer;
+      m.count = Math.max(2, Math.round(m.userData.layers * share));
+      for (let i = 0; i < m.count; i++) layer.setX(i, (i + 1) / m.count);
+      layer.needsUpdate = true;
+    }
+  }
+
+  return { root, body, head, ropeAnchor, animate, setFur };
 }

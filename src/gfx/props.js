@@ -76,9 +76,9 @@ function treeKinds() {
   });
   const apple = crown(5, [...ring(5, 3.0, 1.15, 1.05, 0.4), [0, 3.9, 0, 1.1]], 26, 1.05, ["#95a75c", "#bcc06e"]);
   const fruit = new Builder(), r = rng(8);
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < 34; i++) {
     const a = r() * 6.3, y = 2.4 + r() * 2.2, rad = 1.0 + r() * 0.95 * (1 - Math.abs(y - 3.2) / 2.6);
-    fruit.add("gloss", new THREE.SphereGeometry(0.1, 8, 6), "#c03a26", Math.cos(a) * rad, y, Math.sin(a) * rad);
+    fruit.add("gloss", new THREE.IcosahedronGeometry(0.105, 1), "#c03a26", Math.cos(a) * rad, y, Math.sin(a) * rad);
   }
   return [
     { leaf: TEX.leafRound, crown: crown(1, [...ring(6, 4.0, 1.9, 1.5, 0), ...ring(4, 5.6, 1.1, 1.5, 0.6), [0, 6.6, 0, 1.3]], 26, 1.5, ["#7d9354", "#a9b468"]), bark: trunk([[0, -0.3, 0], [0.12, 1.2, 0.05], [-0.05, 2.6, 0], [0.05, 5, 0]], 0.42, 0.2, up(6, 2.2, 4.4, 2, 0.2), "#8a6d4e") },
@@ -114,11 +114,15 @@ function grassGeometry(seed, blades, height, spread, color, tip) {
  * sobald eins hinter der Kamera liegt, übernimmt sein Platz das nächste ganz vorne.
  */
 class Strip {
-  constructor(scroll, layers, spacing, place, { range = VIEW, cast = true } = {}) {
+  constructor(scroll, layers, spacing, place, { range = VIEW, cast = true, thin = false } = {}) {
     this.spacing = spacing;
     this.place = place;
     this.count = Math.ceil((range + BEHIND) / spacing) + 1;
+    this.thin = thin;
+    this.share = 1;
     this.slots = new Array(this.count).fill(null);
+    this.filled = new Uint8Array(this.count);
+    this.matrices = new Float32Array(this.count * 16);
     this.meshes = layers.map(([geometry, material, castThis = cast]) => {
       const m = new THREE.InstancedMesh(geometry, material, this.count);
       m.frustumCulled = false;
@@ -137,20 +141,40 @@ class Strip {
       if (this.slots[slot] === i) continue;
       this.slots[slot] = i;
       changed = true;
-      const p = this.place(i, i * this.spacing);
+      const p = this.share < 1 && hash2(i, 991) > this.share ? null : this.place(i, i * this.spacing);
+      this.filled[slot] = p ? 1 : 0;
       if (p) {
         dummy.position.set(p.x, p.y ?? groundHeight(p.x, p.s) - 0.05, -p.s);
         dummy.rotation.set(0, p.ry || 0, 0);
         dummy.scale.setScalar(p.scale || 1);
         if (p.sy) dummy.scale.y *= p.sy;
-      } else {
-        dummy.position.set(0, -500, 0);
-        dummy.scale.setScalar(0.001);
+        dummy.updateMatrix();
+        dummy.matrix.toArray(this.matrices, slot * 16);
       }
-      dummy.updateMatrix();
-      for (const m of this.meshes) m.setMatrixAt(slot, dummy.matrix);
     }
-    if (changed) for (const m of this.meshes) m.instanceMatrix.needsUpdate = true;
+    if (changed) this.pack();
+  }
+
+  /** Nur belegte Plätze zeichnen: leere kosten die Grafikkarte sonst genauso viel. */
+  pack() {
+    let n = 0;
+    for (let slot = 0; slot < this.count; slot++) {
+      if (!this.filled[slot]) continue;
+      const matrix = this.matrices.subarray(slot * 16, slot * 16 + 16);
+      for (const m of this.meshes) m.instanceMatrix.array.set(matrix, n * 16);
+      n++;
+    }
+    for (const m of this.meshes) {
+      m.count = n;
+      m.visible = n > 0;
+      m.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  setShare(share) {
+    if (!this.thin || share === this.share) return;
+    this.share = share;
+    this.slots.fill(null);
   }
 }
 
@@ -160,7 +184,7 @@ let plants = null;
 /** Alle Gewächse als Schichten [Geometrie, Material]: Eiche, Apfel, Birke, Kiefer, Busch, Blütenbusch, Wacholder. */
 function plantKinds() {
   if (plants) return plants;
-  plants = treeKinds().map((t) => [[t.crown, foliage(t.leaf)], [t.bark, MAT.bark], ...(t.extra ? [[t.extra, MAT.gloss]] : [])]);
+  plants = treeKinds().map((t) => [[t.crown, foliage(t.leaf)], [t.bark, MAT.bark], ...(t.extra ? [[t.extra, MAT.gloss, false]] : [])]);
   const bush = [crown(9, [[0, 0.7, 0, 0.8], [0.7, 0.55, 0.2, 0.6], [-0.65, 0.5, -0.1, 0.6]], 24, 0.85, ["#889d5c", "#b1bb70"]), foliage(TEX.leafRound)];
   const bloom = crown(12, [[0, 0.75, 0, 0.9], [0.6, 0.6, 0.2, 0.7], [-0.6, 0.55, -0.1, 0.7]], 9, 0.55, ["#f3e4da", "#e3b7b4"]);
   const juniper = crown(14, [[0, 0.5, 0, 0.5], [0.08, 1.2, 0, 0.5], [0, 1.9, 0.05, 0.42], [0, 2.6, 0, 0.28], [0, 3.1, 0, 0.12]], 22, 0.6, ["#5f7a55", "#87995f"]);
@@ -237,7 +261,7 @@ export class Props {
     add(kinds[5], 11 / density, scatter(230, 6.4, 24, 1.4));
 
     const sway = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1, defines: { STANDARD: "", SWAY: "0.10", INK: "0.3" } });
-    const near = { range: 78, cast: false };
+    const near = { range: 78, cast: false, thin: true };
     // Dichter Saum am Schotterrand, dann lockerer in die Wiese hinaus
     const tuft = grassGeometry(1, 26, 0.55, 0.42, "#8b9d5c", "#cdc684"), reed = grassGeometry(2, 22, 1.15, 0.34, "#8fa062", "#dfcd94");
     for (const side of [-1, 1]) {
@@ -285,5 +309,10 @@ export class Props {
 
   update(distance) {
     for (const s of this.strips) s.update(distance);
+  }
+
+  /** Anteil der Gräser und Blumen, der stehen bleibt. */
+  setGrass(share) {
+    for (const s of this.strips) s.setShare(share);
   }
 }
