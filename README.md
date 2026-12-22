@@ -48,6 +48,10 @@ Alle Modelle und Oberflächen entstehen beim Start im Code. Es gibt keine 3D-Dat
 - Das Teilen-Bild klappt auch, wenn `index.html` direkt geöffnet wird. Der QR-Code zeigt auf die Adresse, unter der das Spiel gerade läuft.
 - Neu: fünf Bahnhöfe mit Wahrzeichen, Tunnel, Kurven und eine Tageszeit vom Morgen bis zum Abendrot.
 
-## Fremdbestandteile
+## Lizenz
 
-[three.js](https://threejs.org) (MIT), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT), Schriften Cinzel und EB Garamond (SIL Open Font License). Die Melodie ist ein gemeinfreies Volkslied.
+- **Programmcode:** [MIT](LICENSE)
+- **Bilder:** [CC BY-NC 4.0](assets/LICENSE.md), also Weitergabe und Bearbeitung mit Namensnennung, aber nicht kommerziell
+- **Fremdbestandteile:** three.js und qrcode-generator (MIT), Schriften Cinzel und EB Garamond (SIL Open Font License), siehe [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md)
+
+Die Melodie ist ein gemeinfreies Volkslied.

@@ -11,6 +11,7 @@ const options = {
   // Bilder fürs Teilen-Bild werden eingebettet: über file:// geladene Bilder würden das Canvas sperren.
   loader: { ".webp": "dataurl" },
   legalComments: "eof",
+  banner: { js: "/*! Code: MIT, Bilder: CC BY-NC 4.0. Siehe LICENSE, assets/LICENSE.md und THIRD-PARTY-LICENSES.md */" },
   logLevel: "info"
 };
 

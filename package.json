@@ -2,6 +2,7 @@
   "name": "eisabahna3d",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Auf de schwäbsche Eisebahne – 3D-Runner",
   "type": "module",
   "scripts": {
