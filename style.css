@@ -1,0 +1,816 @@
+@font-face {
+  font-family: "Cinzel";
+  src: url("assets/fonts/cinzel-latin-wght-normal.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "EB Garamond";
+  src: url("assets/fonts/eb-garamond-latin-wght-normal.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "EB Garamond";
+  src: url("assets/fonts/eb-garamond-latin-wght-italic.woff2") format("woff2");
+  font-weight: 400 800;
+  font-style: italic;
+  font-display: swap;
+}
+
+:root {
+  --ink: #241c15;
+  --ink-soft: #4a3c2f;
+  --paper: #efe6cf;
+  --paper-light: #f6f0de;
+  --paper-dark: #d7c9a8;
+  --sage: #6f8a6e;
+  --sage-dark: #4c634b;
+  --enamel: #2a3f4f;
+  --enamel-light: #3b5568;
+  --ochre: #c69a49;
+  --ochre-light: #dec079;
+  --rust: #8f392c;
+  --rust-dark: #6b261c;
+  --shadow: rgba(24, 17, 10, 0.36);
+  --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+  --font-body: "EB Garamond", Georgia, "Palatino Linotype", serif;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #2f261e;
+  font-family: var(--font-body);
+  color: var(--ink);
+  touch-action: none;
+}
+
+#game-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #a3aaa0;
+}
+
+/* Fix für iOS/iPadOS Standalone-PWA Bug: 100%/100dvh/position:fixed lassen unten einen ~24px Balken frei, 100vh geht bis zum echten Rand */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html,
+  body,
+  #game-shell {
+    height: 100vh !important;
+    min-height: 100vh !important;
+  }
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+/* Historischer Kupferstich-Rahmen */
+.engraving-frame {
+  position: absolute;
+  inset: 6px;
+  border: 2px solid rgba(36, 28, 21, 0.72);
+  box-shadow: inset 0 0 0 3px rgba(232, 222, 197, 0.35), inset 0 0 34px rgba(36, 28, 21, 0.22);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* === HUD (3-Spalten-CSS-Grid → Bahnhofsschild exakt mittig!) === */
+.hud {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: start;
+  gap: 10px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.hud-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+}
+
+.hud-center {
+  justify-self: center;
+  display: flex;
+  justify-content: center;
+  min-width: 240px;
+}
+
+.hud-right {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 7px;
+  margin-right: 52px;
+  pointer-events: auto;
+}
+
+.global-mute-btn {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 30;
+}
+
+.global-mute-btn.sound-needs-unlock {
+  animation: soundPulse 2.1s ease-in-out infinite;
+}
+
+@keyframes soundPulse {
+  0%, 100% {
+    transform: scale(1);
+    filter: drop-shadow(0 2px 5px rgba(24, 17, 10, 0.36));
+  }
+  50% {
+    transform: scale(1.09);
+    filter: drop-shadow(0 0 10px rgba(222, 192, 121, 0.85));
+  }
+}
+
+/* Kompakte Pergament-/Messing-Plaketten links */
+.hud-pill {
+  background: linear-gradient(180deg, rgba(246, 240, 222, 0.96) 0%, rgba(226, 213, 182, 0.96) 100%);
+  border: 2px solid #3c2e20;
+  border-radius: 5px;
+  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 2px 6px var(--shadow), inset 0 0 0 1px rgba(198, 154, 73, 0.55);
+}
+
+.hud-brezel-pill {
+  padding: 3px 10px 3px 7px;
+}
+
+.hud-icon {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 1px rgba(36, 28, 21, 0.35));
+}
+
+.hud-pill .label {
+  font-family: var(--font-display);
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+}
+
+.hud-pill .value {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  min-width: 1.8ch;
+}
+
+.mult-badge {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1.5px solid #3c2e20;
+  background: var(--ochre);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.lives {
+  font-size: 0.96rem;
+  letter-spacing: 2px;
+  line-height: 1;
+  color: var(--rust);
+}
+
+/* Bahnhofsanzeige als historisches Emailleschild */
+.route-bar.enamel-sign {
+  position: relative;
+  width: clamp(235px, 28vw, 330px);
+  min-height: 54px;
+  padding: 11px 22px 9px;
+  background: url("assets/ui/station_sign.webp") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 4px 8px rgba(24, 17, 10, 0.42));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+}
+
+.route-track {
+  position: relative;
+  height: 7px;
+  background: #d8cdb0;
+  border: 1.5px solid var(--enamel);
+  border-radius: 4px;
+  margin: 0 2px;
+}
+
+.route-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--enamel), var(--ochre));
+  transition: width 0.12s linear;
+}
+
+.route-stops {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.route-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--paper-light);
+  border: 1.5px solid var(--enamel);
+}
+
+.route-dot.reached {
+  background: var(--ochre);
+  border-color: var(--ink);
+}
+
+.route-goat {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  transform: translate(-50%, -56%);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--rust);
+  line-height: 1;
+  transition: left 0.12s linear;
+}
+
+.route-label {
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  color: var(--enamel);
+  line-height: 1.1;
+}
+
+/* Runde Aquarell-Icon-Buttons */
+.round-img-btn {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 2px 5px rgba(24, 17, 10, 0.36));
+  transition: transform 0.12s ease, filter 0.14s ease;
+}
+
+.round-img-btn.small {
+  width: 38px;
+  height: 38px;
+}
+
+.round-img-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.round-img-btn:hover {
+  transform: translateY(-1px) scale(1.05);
+  filter: drop-shadow(0 4px 7px rgba(24, 17, 10, 0.44)) brightness(1.04);
+}
+
+.round-img-btn:active {
+  transform: translateY(1px) scale(0.95);
+}
+
+.round-img-btn:focus-visible {
+  outline: 3px solid var(--ochre);
+  outline-offset: 2px;
+  border-radius: 50%;
+}
+
+/* Stations-Banner (Emaille-Schild bei Stationseinfahrt) */
+.station-banner {
+  position: absolute;
+  top: max(76px, calc(env(safe-area-inset-top) + 64px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  pointer-events: none;
+  width: min(440px, 92vw);
+  animation: bannerPop 2.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.station-sign.enamel-banner {
+  background: url("assets/ui/station_sign.webp") center / 100% 100% no-repeat;
+  padding: 18px 34px 16px;
+  text-align: center;
+  filter: drop-shadow(0 6px 14px rgba(20, 14, 8, 0.42));
+}
+
+.station-kicker {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: var(--rust);
+}
+
+.station-sign h2 {
+  margin: 2px 0 2px;
+  font-family: var(--font-display);
+  font-size: clamp(1.18rem, 3.3vw, 1.58rem);
+  color: var(--enamel);
+  letter-spacing: 0.08em;
+}
+
+.station-sign p {
+  margin: 0;
+  font-size: 0.9rem;
+  font-style: italic;
+  color: var(--ink-soft);
+}
+
+@keyframes bannerPop {
+  0% { opacity: 0; transform: translate(-50%, -120%); }
+  12% { opacity: 1; transform: translate(-50%, 0); }
+  78% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, -190%); }
+}
+
+/* === Overlays & Pergament-Karten === */
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(30, 22, 15, 0.46);
+  backdrop-filter: blur(2px);
+  z-index: 20;
+}
+
+.parchment-card {
+  position: relative;
+  width: min(560px, 100%);
+  max-height: 92dvh;
+  overflow-y: auto;
+  background: url("assets/ui/card_parchment.webp") center / 100% 100% no-repeat;
+  padding: 46px 52px 44px;
+  text-align: center;
+  filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.44));
+}
+
+.parchment-card.small {
+  width: min(460px, 100%);
+  padding: 44px 46px 40px;
+}
+
+.end-card {
+  width: min(540px, 100%);
+  padding: 36px 46px 34px;
+}
+
+.corner-actions {
+  position: absolute;
+  top: 22px;
+  right: 24px;
+  display: flex;
+  gap: 6px;
+  z-index: 2;
+}
+
+.corner-actions.left {
+  right: auto;
+  left: 24px;
+}
+
+.badge {
+  display: inline-block;
+  border: 1.5px solid var(--enamel);
+  background: var(--enamel);
+  color: var(--paper-light);
+  font-family: var(--font-display);
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  padding: 3px 11px;
+  border-radius: 2px;
+  margin-bottom: 8px;
+}
+
+.parchment-card h1 {
+  margin: 2px 0 10px;
+  font-family: var(--font-display);
+  font-size: clamp(1.38rem, 3.8vw, 1.9rem);
+  font-weight: 800;
+  line-height: 1.18;
+  color: var(--ink);
+  letter-spacing: 0.03em;
+}
+
+.parchment-card h2 {
+  margin: 2px 0 10px;
+  font-family: var(--font-display);
+  font-size: clamp(1.22rem, 3.4vw, 1.62rem);
+  font-weight: 700;
+  color: var(--rust-dark);
+  letter-spacing: 0.04em;
+}
+
+.subtitle {
+  margin: 0 auto 18px;
+  max-width: 390px;
+  font-size: clamp(0.98rem, 2.4vw, 1.1rem);
+  line-height: 1.42;
+  color: var(--ink-soft);
+}
+
+.end-quote {
+  margin: 0 auto 14px;
+  font-style: italic;
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+
+/* Untermenü: Steuerung */
+.controls-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 auto 18px;
+  max-width: 350px;
+  text-align: left;
+  display: grid;
+  gap: 9px;
+  font-size: 1rem;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+.controls-list li {
+  padding: 7px 10px;
+  background: rgba(255, 251, 240, 0.56);
+  border-left: 3px solid var(--enamel);
+}
+
+.controls-list strong {
+  color: var(--ink);
+}
+
+.controls-list code {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.84em;
+  background: rgba(42, 63, 79, 0.12);
+  padding: 1px 4px;
+  border-radius: 3px;
+  color: var(--ink);
+}
+
+/* Untermenü: Einstellungen */
+.settings-list {
+  margin: 6px auto 4px;
+  max-width: 330px;
+  display: grid;
+  gap: 14px;
+  text-align: left;
+}
+
+.setting-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.setting-val {
+  font-family: var(--font-display);
+  font-size: 0.86rem;
+  color: var(--enamel);
+}
+
+.vintage-slider {
+  grid-column: 1 / -1;
+  width: 100%;
+  accent-color: var(--rust);
+  cursor: pointer;
+}
+
+.setting-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(60, 46, 32, 0.25);
+  font-size: 1.02rem;
+  font-weight: 700;
+}
+
+/* Statistik-Kacheln auf der Endkarte */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 0 auto 16px;
+}
+
+.stat {
+  background: rgba(255, 250, 238, 0.65);
+  border: 1.5px solid #4a3a29;
+  border-radius: 3px;
+  padding: 7px 4px;
+}
+
+.stat-label {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+}
+
+.stat-val {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--ink);
+  margin-top: 2px;
+}
+
+/* === Ornamentale Aquarell-Buttons (btn_primary / btn_secondary) === */
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.btn-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.img-btn {
+  border: none;
+  background-color: transparent;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 3px 6px rgba(24, 17, 10, 0.34));
+  transition: transform 0.12s ease, filter 0.14s ease;
+}
+
+.img-btn-primary {
+  background-image: url("assets/ui/btn_primary.webp");
+  color: #f8f1dd;
+  text-shadow: 0 1px 2px rgba(28, 12, 8, 0.72);
+  width: 228px;
+  height: 70px;
+  font-size: 1.08rem;
+}
+
+.img-btn-secondary {
+  background-image: url("assets/ui/btn_secondary.webp");
+  color: var(--ink);
+  width: 204px;
+  height: 54px;
+  font-size: 0.92rem;
+}
+
+.img-btn-secondary.compact {
+  width: 176px;
+  height: 48px;
+  font-size: 0.85rem;
+}
+
+.img-btn:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.03);
+  filter: drop-shadow(0 5px 10px rgba(24, 17, 10, 0.42)) brightness(1.05);
+}
+
+.img-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.97);
+}
+
+.img-btn:disabled {
+  opacity: 0.72;
+  cursor: wait;
+}
+
+.img-btn:focus-visible {
+  outline: 3px solid var(--ochre);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.highscore-note {
+  margin-top: 12px;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--enamel);
+}
+
+.end-actions {
+  align-items: center;
+}
+
+.share-feedback {
+  margin-top: 10px;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--sage-dark);
+}
+
+/* === Mobile Portrait === */
+@media (max-width: 720px) {
+  .hud {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "left right"
+      "center center";
+    gap: 8px;
+  }
+  .hud-left { grid-area: left; }
+  .hud-right { grid-area: right; }
+  .hud-center {
+    grid-area: center;
+    width: 100%;
+    min-width: 0;
+  }
+  .route-bar.enamel-sign {
+    width: min(340px, 100%);
+    min-height: 48px;
+    padding: 9px 20px 8px;
+  }
+  .station-banner {
+    top: max(10px, env(safe-area-inset-top));
+    z-index: 15;
+    width: min(390px, 94vw);
+  }
+  .station-sign.enamel-banner {
+    padding: 12px 24px 11px;
+  }
+  .station-sign p {
+    font-size: 0.82rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .parchment-card {
+    padding: 58px 36px 40px;
+  }
+  .parchment-card.small {
+    padding: 54px 32px 34px;
+  }
+  .end-card {
+    padding: 32px 28px 30px;
+  }
+  .corner-actions {
+    top: 14px;
+    right: 18px;
+  }
+  .corner-actions.left {
+    left: 18px;
+  }
+  .badge {
+    font-size: 0.56rem;
+    letter-spacing: 0.1em;
+    padding: 2px 8px;
+  }
+  .highscore-note {
+    font-size: 0.72rem;
+    padding: 0 10px;
+  }
+  .round-img-btn {
+    width: 36px;
+    height: 36px;
+  }
+  .hud-right {
+    margin-right: 44px;
+  }
+  .hud-pill {
+    padding: 3px 8px;
+  }
+  .hud-pill .label {
+    display: none;
+  }
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .img-btn-primary {
+    width: 204px;
+    height: 62px;
+    font-size: 1rem;
+  }
+}
+
+/* === Einblendungen in der 3D-Szene === */
+#popups {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.popup {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(1.15rem, 2.6vw, 1.7rem);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  color: var(--tone);
+  -webkit-text-stroke: 5px var(--paper-light);
+  paint-order: stroke fill;
+  text-shadow: 0 3px 5px rgba(24, 17, 10, 0.4);
+  animation: popupRise 0.95s ease-out forwards;
+}
+
+@keyframes popupRise {
+  0% { opacity: 0; transform: translate(-50%, -20%) scale(0.6); }
+  16% { opacity: 1; transform: translate(-50%, -60%) scale(1.12); }
+  60% { opacity: 1; transform: translate(-50%, -110%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -190%) scale(1); }
+}
+
+.setting-hint {
+  margin: -6px 0 0;
+  font-size: 0.86rem;
+  font-style: italic;
+  color: var(--ink-soft);
+}

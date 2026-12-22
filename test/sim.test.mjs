@@ -1,0 +1,117 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Sim } from "../src/sim.js";
+import { STATIONS, LAP_LENGTH, OBSTACLES, JUMP_DURATION } from "../src/config.js";
+
+function seeded(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function quiet(sim) {
+  for (const key of Object.keys(sim.timers)) sim.timers[key] = Infinity;
+  return sim;
+}
+
+/** Einfacher Mitspieler: weicht aus, springt und duckt mit menschlicher Vorausschau. */
+export function autopilot(sim) {
+  const g = sim.goat;
+  const horizon = sim.speed * 0.85;
+  const threats = sim.entities.filter((e) => e.type !== "collect" && !e.hit && e.d > -1 && e.d < horizon);
+  const danger = (lane) => Math.min(Infinity, ...threats.filter((e) => e.lane === lane).map((e) => Math.max(0, e.d)));
+  const here = threats.filter((e) => e.lane === g.lane).sort((a, b) => a.d - b.d)[0];
+  if (!here) return;
+  const options = [-1, 1].map((x) => g.lane + x).filter((l) => Math.abs(l) <= 1 && danger(l) === Infinity);
+  if (options.length) return sim.shiftLane(options[0] - g.lane);
+  const eta = here.d / sim.speed;
+  if (here.type === "high" && eta < 0.25 && g.duck <= 0) sim.duck();
+  else if (OBSTACLES[here.kind]?.jumpable && eta < JUMP_DURATION / 2 && g.jump <= 0) sim.jump();
+  else if (here.type === "obstacle" && !OBSTACLES[here.kind].jumpable) {
+    const best = [-1, 1].map((x) => g.lane + x).filter((l) => Math.abs(l) <= 1).sort((a, b) => danger(b) - danger(a))[0];
+    if (danger(best) > here.d + 4) sim.shiftLane(best - g.lane);
+  }
+}
+
+test("Durlesbach wird erreicht, erst danach beginnt Runde 2", () => {
+  const log = [];
+  const sim = quiet(new Sim((type, data) => {
+    if (type === "station") log.push(data.station.name);
+    if (type === "lap") log.push(`Runde ${data.lap}`);
+  }, seeded(1)));
+  while (sim.distance < LAP_LENGTH + 300) sim.update(1 / 60);
+  assert.deepEqual(log, [...STATIONS.slice(1).map((s) => s.name), "Runde 2", "Ulm"]);
+});
+
+test("Spurwechsel im Sprung und beim Ducken geht nicht verloren", () => {
+  for (const action of ["jump", "duck"]) {
+    const sim = quiet(new Sim(undefined, seeded(2)));
+    sim[action]();
+    for (let i = 0; i < 6; i++) sim.update(1 / 60);
+    assert.equal(sim.shiftLane(1), true);
+    assert.ok(sim.goat[action] > 0, `${action} läuft weiter`);
+    for (let i = 0; i < 30; i++) sim.update(1 / 60);
+    assert.ok(Math.abs(sim.goat.x - 1) < 0.01);
+  }
+});
+
+function meet(kind, type, act) {
+  const events = [];
+  const sim = quiet(new Sim((t) => events.push(t), seeded(3)));
+  sim.spawn({ type, kind, lane: 0, d: 20 });
+  let acted = false;
+  for (let i = 0; i < 180; i++) {
+    const e = sim.entities[0];
+    if (!acted && e && e.d < sim.speed * JUMP_DURATION / 2) {
+      acted = true;
+      if (act) sim[act]();
+    }
+    sim.update(1 / 60);
+  }
+  return { sim, events };
+}
+
+test("Hindernisse: springen, ducken und treffen", () => {
+  assert.equal(meet("cask", "obstacle", "jump").sim.lives, 3);
+  assert.ok(meet("cask", "obstacle", "jump").events.includes("dodge"));
+  assert.equal(meet("suitcase", "obstacle", null).sim.lives, 2);
+  assert.equal(meet("buffer_stop", "obstacle", "jump").sim.lives, 2);
+  assert.equal(meet("raven", "high", "duck").sim.lives, 3);
+  assert.equal(meet("raven", "high", "jump").sim.lives, 2);
+});
+
+test("Brezelbogen lässt sich mit einem Sprung ganz einsammeln", () => {
+  for (const distance of [0, 3 * LAP_LENGTH]) {
+    const sim = quiet(new Sim(undefined, seeded(4)));
+    sim.distance = distance;
+    sim.update(1 / 60);
+    sim.spawnArc(0);
+    let jumped = false;
+    for (let i = 0; i < 900; i++) {
+      const mid = sim.entities[2];
+      if (!jumped && mid && mid.d < sim.speed * JUMP_DURATION / 2) {
+        jumped = true;
+        sim.jump();
+      }
+      sim.update(1 / 60);
+    }
+    assert.equal(sim.brezels, 5);
+  }
+});
+
+test("Die Strecke ist fair: ein vorausschauender Spieler kommt weit", () => {
+  const laps = [];
+  for (let seed = 1; seed <= 30; seed++) {
+    const sim = new Sim(undefined, seeded(seed));
+    while (!sim.over && sim.lap < 5) {
+      autopilot(sim);
+      sim.update(1 / 60);
+    }
+    laps.push(sim.lap);
+  }
+  const good = laps.filter((l) => l >= 3).length;
+  assert.ok(good >= 24, `nur ${good} von 30 Fahrten erreichen Runde 3: ${laps}`);
+});

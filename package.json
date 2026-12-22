@@ -1,0 +1,21 @@
+{
+  "name": "eisabahna3d",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Auf de schwäbsche Eisebahne – 3D-Runner",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs --serve",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "qrcode-generator": "^2.0.4",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/cinzel": "^5.3.1",
+    "@fontsource-variable/eb-garamond": "^5.3.1",
+    "esbuild": "^0.28.2"
+  }
+}

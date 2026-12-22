@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Eisebahne" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#2a3f4f" />
+  <title>Auf de schwäbsche Eisebahne – 3D</title>
+  <meta property="og:title" content="Auf de schwäbsche Eisebahne – 3D" />
+  <meta property="og:description" content="Halt ’s Böckle auf de Gleise, sammel Brezeln ond schaff’s bis Durlesbach!" />
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas" aria-label="Auf de schwäbsche Eisebahne 3D"></canvas>
+    <div class="engraving-frame" aria-hidden="true"></div>
+
+    <div id="popups" aria-hidden="true"></div>
+
+    <!-- Immer sichtbarer Mute-Button über allen Spielzuständen & Overlays -->
+    <button id="btn-mute" class="round-img-btn global-mute-btn" type="button" aria-label="Ton an/aus" title="Ton an/aus (M)">
+      <img id="btn-mute-img" src="assets/ui/btn_sound_on.webp" alt="" />
+    </button>
+
+    <!-- HUD (3-Spalten-Grid: Bahnhofsschild exakt mittig!) -->
+    <div id="hud" class="hud hidden">
+      <div class="hud-left">
+        <div class="hud-pill" title="Seil-Kraft">
+          <span class="label">Kraft</span>
+          <span id="hud-lives" class="lives">♦♦♦</span>
+        </div>
+        <div class="hud-pill" title="Punkte & Kombo-Multiplikator">
+          <span class="label">Punkte</span>
+          <span id="hud-score" class="value">0</span>
+          <span id="hud-mult" class="mult-badge hidden">×2</span>
+        </div>
+        <div class="hud-pill hud-brezel-pill" title="Gesammelte Brezeln">
+          <img class="hud-icon" src="assets/ui/brezel.webp" alt="Brezeln" />
+          <span id="hud-brezels" class="value">0</span>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div class="route-bar enamel-sign">
+          <div class="route-track">
+            <div id="route-fill" class="route-fill"></div>
+            <div class="route-stops" id="route-stops"></div>
+            <div id="route-goat" class="route-goat">▸</div>
+          </div>
+          <div id="hud-station-name" class="route-label">Schtuegert</div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <button id="btn-pause" class="round-img-btn" type="button" aria-label="Pause" title="Pause">
+          <img src="assets/ui/btn_pause.webp" alt="" />
+        </button>
+      </div>
+    </div>
+
+    <!-- Stations-Banner (Emaille-Schild bei Stationseinfahrt) -->
+    <div id="station-banner" class="station-banner hidden" aria-live="polite">
+      <div class="station-sign enamel-banner">
+        <span class="station-kicker">Nägschde Station</span>
+        <h2 id="banner-title">Ulm</h2>
+        <p id="banner-verse">„Oi Billetle, send so guet!“</p>
+      </div>
+    </div>
+
+    <!-- Startbildschirm -->
+    <div id="overlay-start" class="overlay">
+      <div class="card parchment-card">
+        <div class="corner-actions">
+          <button id="btn-open-settings" class="round-img-btn small" type="button" aria-label="Einschdellunga" title="Einschdellunga">
+            <img src="assets/ui/btn_settings.webp" alt="" />
+          </button>
+        </div>
+
+        <div class="badge">Schtuegert, Ulm und Biberach</div>
+        <h1>Auf de schwäbsche Eisebahne</h1>
+        <p class="subtitle">
+          Du bisch <strong>’s Böckle</strong> am Soil hender ’m Zug!<br />
+          Schnapp a bar <em>Brezla</em> ond hol en <em>Strohballa</em> fir neia Kraft!
+        </p>
+
+        <div class="btn-col">
+          <button id="btn-start" class="img-btn img-btn-primary" type="button" disabled>Lade Kupferstich…</button>
+          <button id="btn-open-controls" class="img-btn img-btn-secondary" type="button">Ahleidung</button>
+        </div>
+
+        <div id="start-highscore" class="highscore-note hidden"></div>
+      </div>
+    </div>
+
+    <!-- Steuerung (Untermenü) -->
+    <div id="overlay-controls" class="overlay hidden">
+      <div class="card parchment-card small">
+        <div class="corner-actions left">
+          <button id="btn-controls-back" class="round-img-btn small" type="button" aria-label="Zurück" title="Zurück">
+            <img src="assets/ui/btn_back.webp" alt="" />
+          </button>
+        </div>
+        <h2>Steierung</h2>
+        <ul class="controls-list">
+          <li><strong>Spur wechsela:</strong> Links / Midde / Rechts tippa, wischa oder <code>←</code> / <code>→</code> (<code>A</code> / <code>D</code>)</li>
+          <li><strong>Hupfa:</strong> Naufwischa, <code>↑</code>, <code>W</code> oder <code>Leertaschde</code> (iber Koffer &amp; Fässla)</li>
+          <li><strong>Ducka / Sliden:</strong> Nonderwischa, <code>↓</code> oder <code>S</code> (onder Omas Nudelholz &amp; Raba)</li>
+          <li><strong>Pausira / Ton:</strong> <code>P</code> / <code>Esc</code> · <code>M</code></li>
+        </ul>
+        <div class="btn-row">
+          <button id="btn-controls-ok" class="img-btn img-btn-secondary compact" type="button">Verstanda!</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Einstellungen (Untermenü) -->
+    <div id="overlay-settings" class="overlay hidden">
+      <div class="card parchment-card small">
+        <div class="corner-actions left">
+          <button id="btn-settings-back" class="round-img-btn small" type="button" aria-label="Zurück" title="Zurück">
+            <img src="assets/ui/btn_back.webp" alt="" />
+          </button>
+        </div>
+        <h2>Einschdellunga</h2>
+        <div class="settings-list">
+          <label class="setting-row" for="slider-music">
+            <span>Musik-Lautstärke</span>
+            <span id="val-music" class="setting-val">75%</span>
+            <input id="slider-music" class="vintage-slider" type="range" min="0" max="100" value="75" />
+          </label>
+          <label class="setting-row" for="slider-sfx">
+            <span>Effekte (SFX)</span>
+            <span id="val-sfx" class="setting-val">85%</span>
+            <input id="slider-sfx" class="vintage-slider" type="range" min="0" max="100" value="85" />
+          </label>
+          <div class="setting-toggle-row">
+            <span>Gesamt-Ton</span>
+            <button id="btn-settings-mute" class="img-btn img-btn-secondary compact" type="button">Ton: An</button>
+          </div>
+          <div class="setting-toggle-row">
+            <span>Grafik</span>
+            <button id="btn-quality" class="img-btn img-btn-secondary compact" type="button">Auto</button>
+          </div>
+          <p id="quality-hint" class="setting-hint hidden">Gilt ab em nägschda Start vom Spiel.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause -->
+    <div id="overlay-pause" class="overlay hidden">
+      <div class="card parchment-card small">
+        <h2>Kurz g’halda!</h2>
+        <p class="subtitle">Verschnaufpäusle auf dr Schwäbsche Alb.</p>
+        <div class="btn-col">
+          <button id="btn-resume" class="img-btn img-btn-primary" type="button">Weiderfahra</button>
+          <button id="btn-pause-settings" class="img-btn img-btn-secondary compact" type="button">Einstellunga</button>
+          <button id="btn-restart-pause" class="img-btn img-btn-secondary compact" type="button">Von vorne</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over -->
+    <div id="overlay-end" class="overlay hidden">
+      <div class="card parchment-card end-card">
+        <div id="end-badge" class="badge">Liegen geblieben vor Ulm</div>
+        <h2 id="end-title">Bloß no Kopf ond Soil!</h2>
+        <p id="end-quote" class="end-quote">„Findt er nor no Kopf ond Soil an dem hendre Wagetoil!“</p>
+
+        <div class="stats-grid">
+          <div class="stat">
+            <span class="stat-label">Punkte</span>
+            <span id="end-score" class="stat-val">0</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Station</span>
+            <span id="end-station" class="stat-val">Schtuegert</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Brezeln</span>
+            <span id="end-items" class="stat-val">0</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Rekord</span>
+            <span id="end-best" class="stat-val">0</span>
+          </div>
+        </div>
+
+        <div class="btn-row end-actions">
+          <button id="btn-restart" class="img-btn img-btn-primary" type="button">Nomol fahra!</button>
+          <button id="btn-share" class="img-btn img-btn-secondary" type="button">Highscore teila!</button>
+        </div>
+        <div id="share-feedback" class="share-feedback hidden" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="dist/game.js"></script>
+</body>
+</html>
