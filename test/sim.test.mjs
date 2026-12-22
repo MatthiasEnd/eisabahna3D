@@ -131,7 +131,8 @@ test("Das Bäurle holt aus, wirft das Fass und die Ankunft verschiebt sich nicht
   let now = 0;
   const sim = quiet(new Sim((type) => log.push([type, now]), seeded(7)));
   const cask = sim.spawn({ type: "obstacle", kind: "cask", lane: 0, d: 60, toss: "aboard" });
-  const arrival = 60 / sim.speed;
+  // Liegt schon die ganze Zeit neben dem Gleis und gibt vor, wann das Fass ankommen muss
+  const still = sim.spawn({ type: "obstacle", kind: "cask", lane: 1, d: 60 });
   let windup = 0;
   for (; cask.d > 0; now += 1 / 60) {
     sim.goat.invuln = 1;
@@ -141,7 +142,7 @@ test("Das Bäurle holt aus, wirft das Fass und die Ankunft verschiebt sich nicht
   const [thrown] = log.find(([type]) => type === "toss").slice(1);
   assert.ok(Math.abs(thrown - windup - TOSS_WINDUP) < 0.05);
   assert.equal(log.filter(([type]) => type === "thud").length, 3);
-  assert.ok(Math.abs(now - arrival) < 0.1);
+  assert.ok(Math.abs(cask.d - still.d) < 0.01);
 });
 
 test("Ist die Oma dran, fällt statt des Fasses ein Koffer", () => {

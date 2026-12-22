@@ -174,7 +174,7 @@ export class Train {
     this.hook = hitch.end;
 
     this.farmer = createFarmer();
-    this.farmer.carry({ cask: [createCask(), 0.52, 1], barrel: [createBarrel(), 0.8, 0.72] });
+    this.farmer.carry({ cask: [createCask(), 0.52, 1], barrel: [createBarrel(), 0.68, 0.72] });
     this.grandma = createGrandma();
     for (const p of [this.farmer, this.grandma]) {
       p.slot = new THREE.Group();

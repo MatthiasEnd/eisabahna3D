@@ -33,9 +33,9 @@ export const SPAWN_DISTANCE = 92;
 
 export const SPEED_START = 15;
 /** Diesem Tempo nähert sich die Fahrt immer weiter an, erreicht es aber nie ganz. */
-export const SPEED_MAX = 40;
+export const SPEED_MAX = 44;
 /** Nach dieser Strecke ist die Grundschwierigkeit erreicht, danach steigt sie langsamer, aber ohne Ende. */
-export const RAMP_DISTANCE = 2200;
+export const RAMP_DISTANCE = 1200;
 
 /** Das Bäurle holt so lange aus, wirft das Fass und schaut ihm noch kurz nach. */
 export const TOSS_WINDUP = 0.8;

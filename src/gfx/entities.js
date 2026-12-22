@@ -53,8 +53,8 @@ export function createCask() {
 export function createBarrel() {
   const group = createCask(), inner = group.userData.roll;
   inner.rotation.z = Math.PI / 2;
-  inner.scale.setScalar(1.72);
-  inner.position.y = 1.08;
+  inner.scale.setScalar(1.46);
+  inner.position.y = 0.92;
   return group;
 }
 

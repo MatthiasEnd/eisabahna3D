@@ -134,7 +134,7 @@ export class Sim {
   update(dt) {
     if (this.over) return;
     this.time += dt;
-    this.speed = ease(SPEED_START, SPEED_MAX, this.difficulty, 0.58);
+    this.speed = ease(SPEED_START, SPEED_MAX, this.difficulty, 0.8);
     const step = this.speed * dt;
     this.distance += step;
 
