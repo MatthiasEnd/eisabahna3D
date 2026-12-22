@@ -42,6 +42,12 @@ export class Blob {
     [Math.max(ax, b[0]) + m, Math.max(ay, b[1]) + m, Math.max(az, b[2]) + m], k);
   }
 
+  /** Nimmt den zuletzt gesetzten Körper weg, statt ihn anzufügen (Mundhöhle, Falten, Lüftungsschlitze). */
+  carve() {
+    this.parts[this.parts.length - 1].cut = true;
+    return this;
+  }
+
   /** Spiegelbildlich links und rechts. */
   both(fn) {
     fn(-1);
@@ -52,8 +58,8 @@ export class Blob {
   dist(x, y, z) {
     let d = 1e9;
     for (const p of this.parts) {
-      const e = p.d(x, y, z), h = Math.max(p.k - Math.abs(d - e), 0) / p.k;
-      d = Math.min(d, e) - h * h * p.k * 0.25;
+      const e = p.cut ? -p.d(x, y, z) : p.d(x, y, z), h = Math.max(p.k - Math.abs(d - e), 0) / p.k;
+      d = p.cut ? Math.max(d, e) + h * h * p.k * 0.25 : Math.min(d, e) - h * h * p.k * 0.25;
     }
     return d;
   }
@@ -76,8 +82,10 @@ export class Blob {
     const min = this.box.min.clone().addScalar(-cell * 2.5), size = this.box.max.clone().sub(min).addScalar(cell * 2.5);
     const nx = Math.ceil(size.x / cell) + 1, ny = Math.ceil(size.y / cell) + 1, nz = Math.ceil(size.z / cell) + 1;
     const f = new Float32Array(nx * ny * nz), id = (x, y, z) => x + nx * (y + ny * z);
-    for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
-      f[id(x, y, z)] = this.dist(min.x + x * cell, min.y + y * cell, min.z + z * cell);
+    for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx;) {
+      const d = this.dist(min.x + x * cell, min.y + y * cell, min.z + z * cell);
+      // Fern der Oberfläche zählt nur das Vorzeichen: so weit springen, wie sicher nichts dazwischenliegt
+      for (let skip = Math.max(1, Math.floor((Math.abs(d) * 0.5) / cell)); skip > 0 && x < nx; skip--) f[id(x++, y, z)] = d;
     }
     const pos = [], index = [], vert = new Int32Array(f.length).fill(-1);
     const corners = [0, 1, nx, nx + 1, nx * ny, nx * ny + 1, nx * ny + nx, nx * ny + nx + 1];
