@@ -3,6 +3,8 @@ import * as THREE from "three";
 import { Builder } from "./builder.js";
 import { signTexture, clockTexture } from "./textures.js";
 import { rng } from "./noise.js";
+import { uTime } from "./bend.js";
+import { createPassenger, STANDING } from "./passengers.js";
 import { groundHeight } from "./terrain.js";
 import { STATIONS, LAP_LENGTH } from "../config.js";
 
@@ -65,18 +67,6 @@ function village(b, seed, x0, x1, z0, z1, n) {
     b.at(x, groundHeight(x, 40) - 0.6, z, (r() - 0.5) * 0.9 + (r() < 0.5 ? Math.PI / 2 : 0), 1);
     house(b, 7 + r() * 3, 5.5 + r() * 1.5, r() < 0.5 ? 3.2 : 5.6, r() < 0.5 ? 1 : 2, WALLS[Math.floor(r() * 4)], ROOFS[Math.floor(r() * 3)], r);
   }
-  b.at();
-}
-
-function person(b, x, y, z, coat, hat, r) {
-  const s = 0.92 + r() * 0.2;
-  b.at(x, y, z, r() * 0.8 - 0.4 - Math.PI / 2 * Math.sign(x), s);
-  b.cyl("matte", 0.17, 0.3, 1.15, coat, 0, 0.6, 0);
-  b.ball("matte", 0.21, coat, 0, 1.18, 0);
-  b.ball("matte", 0.16, "#dfae8a", 0, 1.5, 0);
-  b.cyl("matte", 0.26, 0.27, 0.035, hat, 0, 1.6, 0);
-  b.cyl("matte", 0.14, 0.17, 0.2, hat, 0, 1.7, 0);
-  for (const e of [-1, 1]) b.beam("matte", [e * 0.2, 1.22, 0], [e * 0.36, r() < 0.4 ? 1.75 : 0.75, 0.08], 0.1, coat);
   b.at();
 }
 
@@ -176,6 +166,25 @@ function platform(b, side, length, height) {
   b.box("stone", 0.45, 0.1, length, "#e9dcba", x - side * 1.6, height + 0.03, 0);
 }
 
+/** Wartende in lockeren Abständen, halb zum Gleis und halb zum ankommenden Böckle gedreht. */
+function addPassengers(group, index, height, r) {
+  const people = [], put = (kind, x, y, z, ry) => {
+    const p = createPassenger(kind, 0.96 + r() * 0.12);
+    p.position.set(x, y, z);
+    p.rotation.y = ry;
+    group.add(p);
+    people.push({ p, ry, phase: r() * 6 });
+  };
+  for (let i = 0; i < 11; i++) {
+    const side = i % 3 ? 1 : -1, toTrack = -side * Math.PI / 2;
+    put((i * 3 + index * 5) % STANDING, side * (5.95 + r() * 1.2), height, -15 + i * 2.9 + r() * 1.2, toTrack * (0.35 + r() * 0.75));
+  }
+  // Auf den Bänken wird ebenfalls aufs Handy geschaut
+  put(8 + (index % 2), 9.13, height + 0.02, -6.4, -Math.PI / 2);
+  put(9 - (index % 2), -7.73, height + 0.02, 5.6, Math.PI / 2);
+  return people;
+}
+
 function buildStation(index, station) {
   const b = new Builder(), r = rng(index * 17 + 3), length = 38, H = 0.55;
   platform(b, 1, length, H);
@@ -200,11 +209,6 @@ function buildStation(index, station) {
     b.box("wood", 0.08, 0.5, 2.2, "#8a6440", x + Math.sign(x) * 0.26, H + 0.8, z);
     for (const k of [-0.8, 0.8]) b.box("iron", 0.45, 0.5, 0.08, "#3b3f3c", x, H + 0.25, z + k);
   }
-  const coats = ["#6b3f35", "#3f5563", "#6a6b45", "#7c5a3a", "#54415a", "#a08050"], hats = ["#2f2a27", "#8a6a42", "#4a5a44"];
-  for (let i = 0; i < 11; i++) {
-    const side = i % 3 ? 1 : -1;
-    person(b, side * (6 + r() * 1.3), H, -15 + i * 2.9 + r(), coats[Math.floor(r() * 6)], hats[Math.floor(r() * 3)], r);
-  }
   // Blumenkästen
   for (let i = 0; i < 6; i++) {
     b.box("wood", 0.4, 0.35, 1.2, "#7b5232", -8.5, H + 0.17, -14 + i * 5.6);
@@ -212,6 +216,7 @@ function buildStation(index, station) {
   }
   village(b, index + 60, 30, 58, 34, -46, index === 4 ? 3 : 7);
   const group = b.build();
+  group.userData.people = addPassengers(group, index, H, r);
 
   // Namensschilder quer zur Fahrtrichtung, gut lesbar beim Heranfahren
   const sign = new THREE.MeshStandardMaterial({ map: signTexture(station.name.toUpperCase()), roughness: 0.4 });
@@ -254,6 +259,8 @@ export class Stations {
       const s = at + Math.max(0, Math.ceil((distance - 90 - at) / LAP_LENGTH)) * LAP_LENGTH;
       g.position.z = -s;
       g.visible = s - distance < 300;
+      // Kaum merklich das Gewicht verlagern
+      if (g.visible && s - distance < 80) for (const { p, ry, phase } of g.userData.people) p.rotation.y = ry + Math.sin(uTime.value * 0.7 + phase) * 0.05;
     });
   }
 }

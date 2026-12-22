@@ -108,15 +108,6 @@ function grassGeometry(seed, blades, height, spread, color, tip) {
   return g;
 }
 
-function cowGeometry() {
-  const brown = "#9a6a42", pale = "#d9c3a0";
-  const c = new Blob(0.12).ell(0, 1.15, 0, 0.42, 0.45, 0.85, brown).ell(0, 1.2, -0.55, 0.38, 0.42, 0.4, brown).ell(0, 1.15, 0.6, 0.4, 0.44, 0.4, brown)
-    .cap([0, 1.35, 0.85], [0, 1.0, 1.35], 0.24, 0.17, brown).cap([0, 0.85, 1.45], [0, 0.55, 1.65], 0.17, 0.12, pale).ell(0, 0.68, -0.45, 0.2, 0.14, 0.2, "#e0b09c");
-  for (const s of [-1, 1]) for (const z of [-0.65, 0.6]) c.cap([s * 0.24, 0.8, z], [s * 0.24, 0.06, z], 0.12, 0.065, brown);
-  for (const s of [-1, 1]) c.cap([s * 0.15, 0.95, 1.38], [s * 0.36, 0.95, 1.32], 0.05, 0.05, brown, 0.04).cap([s * 0.1, 1.02, 1.42], [s * 0.2, 1.18, 1.46], 0.03, 0.012, pale, 0.03);
-  return c.mesh(0.07);
-}
-
 /**
  * Endloser Streifen gleichartiger Objekte. Objekt i steht deterministisch bei i * spacing;
  * sobald eins hinter der Kamera liegt, übernimmt sein Platz das nächste ganz vorne.
@@ -217,15 +208,11 @@ export class Props {
     }
     add([[petals.geometry("matte"), sway]], 1.1 / density, scatter(360, 5, 20, 1.5), near);
 
-    // Weidezaun rechts, Kühe dahinter
+    // Weidezaun rechts
     const fence = new Builder(), wood = "#93775a";
     for (const z of [0, 2]) fence.box("wood", 0.16, 1.35, 0.16, wood, 0, 0.6, -z);
     for (const y of [0.5, 1.0]) fence.box("wood", 0.07, 0.15, 4, wood, 0.1, y, -1, (y - 0.75) * 0.06);
     add([[fence.geometry("wood"), MAT.wood]], 4, (i, s) => (hash2(Math.floor(i / 14), 71) > 0.6 || blocked(13, s) ? null : { x: 13, s, y: groundHeight(13, s + 1) - 0.1 }));
-    add([[cowGeometry(), MAT.matte]], 17, (i, s) => {
-      const p = scatter(400, 16, 40)(i, s);
-      return p && hash2(i, 9) < 0.6 ? { ...p, x: Math.abs(p.x), scale: 1.1 } : null;
-    });
     const sheaf = new Builder();
     const lathe = new THREE.LatheGeometry([[0, 1.5], [0.45, 1.45], [0.2, 0.85], [0.6, 0], [0, 0]].reverse().map((p) => new THREE.Vector2(...p)), 14);
     sheaf.add("wood", lathe, (x, y) => (y > 0.75 && y < 0.95 ? "#9a4a34" : "#d9b45e"));

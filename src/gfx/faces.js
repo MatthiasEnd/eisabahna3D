@@ -21,7 +21,7 @@ import { lerp, smoothstep } from "./noise.js";
  * w, h: Bildausschnitt; x, y: Kopfursprung darin (Bildpunkte); s: Meter je Bildpunkt.
  * hole: Ellipse (Mitte x, y, Halbachsen) im Bild, die ausgespart bleibt, damit das Gesicht nicht auf Hut oder Haar erscheint.
  */
-function portrait(url, { w, h, x, y, s }, { hole = [0, 0, 0.001, 0.001], ...options } = {}) {
+export function portrait(url, { w, h, x, y, s }, { hole = [0, 0, 0.001, 0.001], ...options } = {}) {
   const map = new THREE.TextureLoader().load(url);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
@@ -63,10 +63,11 @@ function portrait(url, { w, h, x, y, s }, { hole = [0, 0, 0.001, 0.001], ...opti
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.36;");
   };
   m.customProgramCacheKey = () => "portrait";
+  m.userData.map = map;
   return m;
 }
 
-function part(geometry, material) {
+export function part(geometry, material) {
   const m = new THREE.Mesh(geometry, material);
   m.castShadow = m.receiveShadow = true;
   return m;

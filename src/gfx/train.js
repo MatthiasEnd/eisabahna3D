@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { Builder } from "./builder.js";
 import { createFarmer, createGrandma } from "./people.js";
 import { smoothstep } from "./noise.js";
+import { railHitch } from "./rope.js";
 
 const GREEN = "#86a578", DARKGREEN = "#5f7f58", GOLD = "#cda24a", IRON = "#554d47", WOOD = "#8a6440";
 const FLOOR = 1.28, CAR_LENGTH = 9.4;
@@ -164,9 +165,11 @@ export class Train {
     this.wheels = [...cars.flatMap((c) => c.wheels), ...loco.wheels];
     this.rods = loco.rods;
     this.chimney = loco.chimney;
-    this.hook = new THREE.Object3D();
-    this.hook.position.set(0, 0.9, 0.34);
-    cars[0].group.add(this.hook);
+    // Das Seil ist am Handlauf der Bühne festgebunden
+    const hitch = railHitch();
+    hitch.group.position.set(0.5, FLOOR + 0.95, -0.06);
+    cars[0].group.add(hitch.group);
+    this.hook = hitch.end;
 
     this.farmer = createFarmer();
     this.grandma = createGrandma();

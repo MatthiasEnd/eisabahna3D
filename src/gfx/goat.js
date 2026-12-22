@@ -4,6 +4,7 @@ import { Blob } from "./sdf.js";
 import { Builder, MAT, paint } from "./builder.js";
 import { bindWorld } from "./bend.js";
 import { fbm, lerp, smoothstep } from "./noise.js";
+import { neckLoop } from "./rope.js";
 import { JUMP_DURATION, DUCK_DURATION } from "../config.js";
 
 export const HEAD = 1.22;
@@ -143,12 +144,15 @@ export function createGoat({ furLayers = 14 } = {}) {
   collar.add("metal", new THREE.TorusGeometry(0.05, 0.012, 8, 18), "#d6ab4f", 0, 0.29, 0);
   collar.cyl("metal", 0.03, 0.07, 0.1, "#d9a83c", 0, -0.3, 0);
   const collarGroup = collar.build();
-  collarGroup.position.set(0, 0.33, -0.665);
-  collarGroup.rotation.x = -0.95;
+  collarGroup.position.set(0, 0.39, -0.715);
+  collarGroup.rotation.x = 0.93;
+  collarGroup.scale.setScalar(1.14);
   body.add(collarGroup);
-  const ropeAnchor = new THREE.Object3D();
-  ropeAnchor.position.set(0, 0.29, 0);
-  collarGroup.add(ropeAnchor);
+  // Unter dem Halsband die Seilschlinge, mit der er angebunden ist
+  const { group: loop, end: ropeAnchor } = neckLoop(0.3);
+  loop.position.set(0, 0.265, -0.62);
+  loop.rotation.x = 0.93;
+  body.add(loop);
 
   // Schwänzle
   const tail = new THREE.Group();
